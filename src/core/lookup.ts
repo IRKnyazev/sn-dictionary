@@ -1,3 +1,5 @@
+import type {Note} from './notes/types';
+
 // Gesture-agnostic lookup contract. Two layers:
 //
 // - DictSource: a single dictionary backend (StarDict, future CSV /
@@ -46,6 +48,10 @@ export type DictEntry = {
   // its format. word / definition / format above are always the FIRST
   // part's, so a consumer that reads only those sees the first entry.
   parts?: ReadonlyArray<EntryPart>;
+  // The user's own notes this key reached (ADR-0013), only on the User
+  // source's hit: summary, nicknames, type, series and trail, so the
+  // popup renders and edits them without another query.
+  notes?: ReadonlyArray<Note>;
 };
 
 // One source's contribution to the result. `source` is the name of

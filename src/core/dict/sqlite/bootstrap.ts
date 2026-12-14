@@ -13,6 +13,8 @@ import type {DictLookup, DictSource} from '../../lookup';
 import {createMultiDictLookup} from '../multiDictLookup';
 import {withLookupFallback} from '../fallbackLookup';
 import {createSqliteDictSource} from './sqliteDictSource';
+import {createNotesSource} from './notesSource';
+import {migrateNotes} from './notes';
 import type {OpenSqliteDb, SqliteDb} from './db';
 import {runAdditiveColumnMigration} from './db';
 import type {ProvisionPorts} from './provision';
@@ -151,6 +153,10 @@ export interface BootstrapPorts {
   // import to dispatch — never mid-import on the detached path. Returns
   // true=keep, false=delete. Optional: absent / throwing -> default KEEP.
   promptKeepDelete?(): Promise<boolean>;
+  // ADR-0013 — the open book's full path, so the notes source shows only
+  // the glossaries of that book's series (and General). Optional: absent
+  // or null means General only.
+  currentBook?(): Promise<string | null>;
 }
 
 export interface RuntimeHandle {
@@ -167,6 +173,10 @@ export interface RuntimeHandle {
   allSources: DictSource[];
   baseDb: SqliteDb;
   userDb: SqliteDb | null;
+  // ADR-0013 — true once user.db carries the notes tables. False (with a
+  // working user.db) means the migration failed: saved words still show,
+  // read-only, and the note actions report a failed save.
+  notesReady: boolean;
   // Resolves when the DETACHED sideload imports finish (the un-awaited
   // Promise.all of step 7). bootstrap returns before this settles —
   // the lookup is usable for base/user/already-imported immediately;
@@ -302,10 +312,28 @@ export const bootstrap = async (
     userDb = null;
   }
 
+  // Notes (ADR-0013): glossaries, nicknames and the trail. A failure
+  // here keeps user.db (imports and settings still work) and falls back to
+  // the plain read-only User source.
+  let notesReady = false;
+  if (userDb !== null) {
+    try {
+      await migrateNotes(userDb, undefined, logger);
+      notesReady = true;
+    } catch (e) {
+      logger?.warn(
+        `[bootstrap] notes unavailable (${(e as Error).message}) — saved words are read-only`,
+      );
+    }
+  }
+  const currentBook = async (): Promise<string | null> =>
+    ports.currentBook === undefined ? null : ports.currentBook();
   const userSource =
-    userDb !== null
-      ? createSqliteDictSource({name: 'User', openDb: async () => userDb as SqliteDb})
-      : null;
+    userDb === null
+      ? null
+      : notesReady
+        ? createNotesSource({db: userDb, currentBook})
+        : createSqliteDictSource({name: 'User', openDb: async () => userDb as SqliteDb});
 
   // 4. Reconcile descriptors against audit rows (only if user.db is up).
   //    F4: resolve keepSources + probe slug-DB health FIRST so the PURE
@@ -939,6 +967,7 @@ export const bootstrap = async (
     allSources,
     baseDb,
     userDb,
+    notesReady,
     importsSettled,
     sourceLang,
     listDictPrefs,

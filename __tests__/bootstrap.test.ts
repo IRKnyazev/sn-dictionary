@@ -33,6 +33,8 @@ import {
 } from '../src/core/dict/sqlite/schema';
 import {refreshTargetFilename} from '../src/core/dict/sqlite/importSidecar';
 import type {ImportRow} from '../src/core/dict/sqlite/schema';
+import {CREATE_USER_ENTRIES_TABLE, INSERT_USER_ENTRY} from '../src/core/dict/sqlite/schema';
+import {assignBook, createGlossary, createNote} from '../src/core/dict/sqlite/notes';
 import type {SqliteDb} from '../src/core/dict/sqlite/db';
 import type {ImportJobDescriptor} from '../src/core/dict/userDictDiscovery';
 import type {RunImportPorts} from '../src/core/dict/sqlite/runImport';
@@ -1000,6 +1002,65 @@ describe('bootstrap — user.db phonetic migration (FR2)', () => {
     // Re-running bootstrap against the same DB still tolerates the dup.
     await expect(bootstrap(h.ports)).resolves.toBeDefined();
     expect((await cols(h.userDb)).filter(c => c === 'phonetic')).toHaveLength(1);
+  });
+});
+
+describe('bootstrap — reading-companion notes (ADR-0013)', () => {
+  it('migrates user.db and shows a series note only in that series\' books', async () => {
+    const h = await makeHarness({});
+    let book: string | null = '/Document/WoT/Eye.epub';
+    const handle = await bootstrap({...h.ports, currentBook: async () => book});
+    expect(handle.notesReady).toBe(true);
+    const series = await createGlossary(h.userDb, 'Wheel of Time');
+    if (!series.ok) {
+      throw new Error('no glossary');
+    }
+    await assignBook(h.userDb, '/Document/WoT/Eye.epub', series.glossary.id);
+    await createNote(h.userDb, {word: 'Rand', definition: 'shepherd', glossaryId: series.glossary.id});
+    await createNote(h.userDb, {word: 'Hobbit', definition: 'halfling', glossaryId: 1});
+
+    const inSeries = await handle.lookup.lookup("Rand's");
+    expect(inSeries.hits.map(hit => hit.source)).toEqual(['User']);
+    expect(inSeries.hits[0].entry.notes?.[0]).toMatchObject({word: 'Rand', definition: 'shepherd'});
+
+    book = '/Document/Dune.epub';
+    expect((await handle.lookup.lookup('Rand')).hits).toEqual([]);
+    // General shows in every book.
+    expect((await handle.lookup.lookup('hobbit')).hits.map(hit => hit.source)).toEqual(['User']);
+  });
+
+  it('without a currentBook port only General notes show', async () => {
+    const h = await makeHarness({});
+    const handle = await bootstrap(h.ports);
+    const series = await createGlossary(h.userDb, 'Dune');
+    if (!series.ok) {
+      throw new Error('no glossary');
+    }
+    await createNote(h.userDb, {word: 'Paul', glossaryId: series.glossary.id});
+    await createNote(h.userDb, {word: 'Arrakis', glossaryId: 1});
+    expect((await handle.lookup.lookup('Paul')).hits).toEqual([]);
+    expect((await handle.lookup.lookup('Arrakis')).hits.map(hit => hit.source)).toEqual(['User']);
+  });
+
+  it('a failed notes migration keeps user.db and the saved words, read-only', async () => {
+    const h = await makeHarness({
+      userDbSeed: async d => {
+        await d.run(CREATE_USER_ENTRIES_TABLE);
+        await d.run(INSERT_USER_ENTRY, ['gom jabbar', 'gom jabbar', 'a needle', 'plain', 'und', '2026-01-01']);
+      },
+    });
+    const realRun = h.userDb.run.bind(h.userDb);
+    h.userDb.run = ((sql: string, params?: unknown[]) =>
+      sql.includes('glossaries')
+        ? Promise.reject(new Error('disk I/O error'))
+        : realRun(sql, params as never)) as typeof h.userDb.run;
+    const warn = jest.fn();
+    const handle = await bootstrap(h.ports, {warn});
+    expect(handle.notesReady).toBe(false);
+    expect(handle.userDb).not.toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notes unavailable'));
+    const result = await handle.lookup.lookup('gom jabbar');
+    expect(result.hits.map(hit => [hit.source, hit.entry.definition])).toEqual([['User', 'a needle']]);
   });
 });
 
