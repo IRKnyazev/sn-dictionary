@@ -127,7 +127,7 @@ export type NoteEventRow = {
   text: string | null;
 };
 export const SELECT_EVENTS_FOR_NOTE =
-  `SELECT ${EVENT_COLUMNS} FROM note_events WHERE entry_rowid = ? ORDER BY at, rowid`;
+  `SELECT ${EVENT_COLUMNS} FROM note_events WHERE entry_rowid = ? ORDER BY rowid`;
 export const INSERT_NOTE_EVENT =
   'INSERT INTO note_events (entry_rowid, kind, at, book, page, total_pages, anchor, text) ' +
   'VALUES (?, ?, ?, ?, ?, ?, ?, ?)';

@@ -1,5 +1,6 @@
 import type {LookupResult} from '../core/lookup';
 import type {ThesaurusResult} from '../core/dict/sqlite/thesaurusLookup';
+import type {NoteActions} from '../core/notes/noteActions';
 import type {
   DbFile,
   DeleteResult,
@@ -122,6 +123,11 @@ export type PopupActions = {
   // wired engine) still satisfy PopupActions; the panel guards on presence.
   confirmRestore?(): Promise<boolean>;
   restoreDbs?(backupDir: string): Promise<RestoreSummary>;
+  // ADR-0013 — reading-companion notes: add/edit/rename/delete, nicknames,
+  // page-stamped lines, the series question and jump-back. OPTIONAL: when
+  // absent (notes tables unavailable, or a test's fakeActions) the popup
+  // keeps the plain add-definition form.
+  notes?: NoteActions;
   // (No `notify` port: the only native dialog is the two-button confirm, so a
   // one-action acknowledgement showed two identical "Close" buttons. Results
   // are surfaced inline instead — the Save status and the export/restore

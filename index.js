@@ -63,7 +63,9 @@ import {
 } from './src/core/dict/sqlite/exportDbs';
 import {restoreDbs as orchestrateRestoreDbs} from './src/core/dict/sqlite/restoreDbs';
 import {SELECT_IMPORT_ALL} from './src/core/dict/sqlite/schema';
-import {t} from './src/i18n/i18n';
+import {t, tf} from './src/i18n/i18n';
+import {cachedCurrentBook} from './src/core/notes/readingPlace';
+import {createNoteActions} from './src/core/notes/noteActions';
 import {setPopupActions} from './src/ui/popupController';
 import {
   hideDefinition,
@@ -311,7 +313,20 @@ const provision = createRnProvisionPorts({
   open: openDbByName('base.db'),
 });
 
+// ADR-0013 — the open book's path for the notes source (its series'
+// notes show, other series' don't). Cached briefly: a lookup that retries
+// past punctuation asks once per round.
+const currentBook = cachedCurrentBook({comm: PluginCommAPI, logger});
+
+const closePopup = () => {
+  hideDefinition();
+  PluginManager.closePluginView().catch(() => {
+    /* the overlay is going away regardless */
+  });
+};
+
 const bootstrapPorts = {
+  currentBook,
   provision,
   db: {
     openUserDb: async () => {
@@ -459,7 +474,32 @@ bootstrap(bootstrapPorts, logger)
     // Register the popup actions (Designer ruling 1/2): the popup calls
     // these without importing the engine. Source->lang resolution + the
     // 'und' short-circuit live INSIDE lookupThesaurus (IV-1 preserved).
+    // ADR-0013 — notes, only when user.db carries the notes tables;
+    // otherwise the popup keeps the plain add-definition form.
+    const notes =
+      handle.notesReady && handle.userDb !== null
+        ? createNoteActions({
+            db: () => handle.userDb,
+            ready: true,
+            place: {comm: PluginCommAPI, doc: PluginDocAPI, logger},
+            nav: {
+              jumpToPage: page => PluginCommAPI.jumpToPage(page),
+              openFile: (path, page) => PluginFileAPI.openFile(path, page),
+            },
+            closePopup,
+            confirmDelete: word =>
+              NativeUIUtils.showRattaDialog(
+                tf('notes.deletePrompt', {word}),
+                t('common.cancel'),
+                t('common.delete'),
+                false,
+              ),
+            logger,
+          })
+        : undefined;
+
     setPopupActions({
+      notes,
       lookupThesaurus: async (headword, sourceName) => {
         // handle.sourceLang is the LIVE map bootstrap owns — a dict
         // imported this session is already in it (no reload needed).

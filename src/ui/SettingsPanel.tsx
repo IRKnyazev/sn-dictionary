@@ -49,6 +49,9 @@ export default function SettingsPanel(props: {
   // resolves the persisted flag — matching the engine default, so the
   // initial render never shows a misleading "delete" state.
   const [keepSources, setKeepSources] = React.useState<boolean>(true);
+  // ADR-0013: the notes spoiler shield (default on). null until loaded, or
+  // when notes aren't available (the section is then hidden).
+  const [spoilerShield, setSpoilerShield] = React.useState<boolean | null>(null);
 
   // Re-fetch the current order+enablement (shared by the mount effect and
   // the post-delete refresh — F7). Null actions / a rejection leave the
@@ -104,6 +107,16 @@ export default function SettingsPanel(props: {
       })
       .catch(() => {
         // Keep the safe default (keep=true); the engine logs its own error.
+      });
+    actions.notes
+      ?.notesContext()
+      .then(ctx => {
+        if (!cancelled && ctx.available) {
+          setSpoilerShield(ctx.spoilerShield);
+        }
+      })
+      .catch(() => {
+        // No notes section; nothing to toggle.
       });
     return () => {
       cancelled = true;
@@ -222,6 +235,17 @@ export default function SettingsPanel(props: {
       ?.setKeepSources(next)
       .catch(() => {
         // No rethrow — optimistic UI stays; the engine logs the failure.
+      });
+  };
+
+  // ADR-0013: flip the spoiler shield. Optimistic like the keep toggle.
+  const toggleSpoilerShield = (): void => {
+    const next = !spoilerShield;
+    setSpoilerShield(next);
+    getPopupActions()
+      ?.notes?.setSpoilerShield(next)
+      .catch(() => {
+        // The optimistic state stays; the engine logs the failure.
       });
   };
 
@@ -382,6 +406,25 @@ export default function SettingsPanel(props: {
             </Text>
           </View>
         </Pressable>
+
+        {/* NOTES — the spoiler shield (ADR-0013). */}
+        {spoilerShield !== null ? (
+          <>
+            <Text style={styles.settingsSectionTitle}>{t('notes.notes')}</Text>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{checked: spoilerShield}}
+              accessibilityLabel={t('notes.spoilerShield')}
+              onPress={toggleSpoilerShield}
+              style={styles.dictToggleTap}>
+              <Text style={styles.dictCheckbox}>{spoilerShield ? '☑' : '☐'}</Text>
+              <View style={styles.settingsToggleLabelCol}>
+                <Text style={styles.settingsToggleLabel}>{t('notes.spoilerShield')}</Text>
+                <Text style={styles.settingsToggleHint}>{t('notes.spoilerShieldHint')}</Text>
+              </View>
+            </Pressable>
+          </>
+        ) : null}
 
         {/* BACKUP — export all DBs. ExportSection renders its own section
             title + controls, or null when the export ports aren't wired. */}

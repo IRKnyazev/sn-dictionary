@@ -23,10 +23,15 @@ export type PlaceDeps = {
 
 // The reader's place. With `term`, also the sentence around it on the
 // current page (null for a handwritten note, which has no page text).
+// Several terms are tried in order: the selection ("Rand's") may not be
+// on the page as typed when the name ("Rand") is.
 export const readPlace = async (
   deps: PlaceDeps,
-  term?: string,
+  term?: string | readonly string[],
 ): Promise<ReadingPlace> => {
+  const terms = (typeof term === 'string' ? [term] : term ?? []).filter(
+    x => x.trim() !== '',
+  );
   const ms = deps.timeoutMs ?? 3000;
   const ctx = <T>(name: string, call: () => Promise<APIResponse<T>>) =>
     callWithDeadline('notes', name, call, ms, deps.logger);
@@ -36,11 +41,16 @@ export const readPlace = async (
     ctx('getCurrentTotalPages', () => deps.doc.getCurrentTotalPages()),
   ]);
   let anchor: string | null = null;
-  if (term !== undefined && term.trim() !== '' && page !== null) {
+  if (terms.length > 0 && page !== null) {
     const text = await ctx('getCurrentDocText', () =>
       deps.doc.getCurrentDocText(page),
     );
-    anchor = text === null ? null : sentenceAround(text, term);
+    for (const t of terms) {
+      anchor = text === null ? null : sentenceAround(text, t);
+      if (anchor !== null) {
+        break;
+      }
+    }
   }
   return {book, page, totalPages, anchor};
 };

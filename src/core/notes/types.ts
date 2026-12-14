@@ -115,9 +115,11 @@ export type BookGlossary = {
 };
 
 // Suggestions for an unassigned book: the series of other books in the
-// same folder (most books first) and a name for a new series (the
-// folder's name).
+// same folder (most books first) and a name for a new series: the
+// folder's name (`fromFolder`), or the book's title when the folder is a
+// generic one like Document.
 export type SeriesSuggestion = {
   sameFolder: Glossary[];
   newName: string;
+  fromFolder: boolean;
 };

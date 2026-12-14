@@ -107,10 +107,13 @@ describe('migrateNotes', () => {
     expect(note?.word).toBe('hermione');
     expect(note?.definition).toBe('first\n\nsecond');
     expect(note?.createdAt).toBe('2026-01-01');
-    // The unique index now stops a second row for the same name.
+    // The unique index now stops a second row for the same name. The
+    // error is matched by message: better-sqlite3 is a native module
+    // loaded once per Jest worker, so its errors come from whichever
+    // test file loaded it first and need not be `instanceof Error` here.
     await expect(
       db.run(INSERT_USER_ENTRY, ['hermione', 'Hermione', 'x', 'plain', 'und', T0]),
-    ).rejects.toThrow(/UNIQUE/);
+    ).rejects.toMatchObject({message: expect.stringMatching(/UNIQUE/)});
   });
 
   it('runs with the real clock and merges identical saves without repeating them', async () => {
@@ -696,6 +699,7 @@ describe('glossaries', () => {
         {id: a.glossary.id, name: 'Stormlight'},
       ],
       newName: 'Sanderson',
+      fromFolder: true,
     });
     // The book itself doesn't count.
     expect((await suggestSeries(db, `${dir}/Way of Kings.epub`)).sameFolder).toEqual([
@@ -707,6 +711,7 @@ describe('glossaries', () => {
     expect(await suggestSeries(null, '/storage/emulated/0/Document/Dune.epub')).toEqual({
       sameFolder: [],
       newName: 'Dune',
+      fromFolder: false,
     });
     expect((await suggestSeries(null, 'Dune.epub')).newName).toBe('Dune');
     expect((await suggestSeries(null, '/Books/.hidden')).newName).toBe('.hidden');

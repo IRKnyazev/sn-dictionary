@@ -3,6 +3,7 @@ import {
   localizedButtonName,
   localizedPluginName,
   t,
+  tf,
   __testing__,
 } from '../src/i18n/i18n';
 
@@ -331,5 +332,31 @@ describe('localizedButtonName / localizedPluginName', () => {
     for (const locale of Object.keys(STRINGS)) {
       expect(PLUGIN_NAME[locale]).toBeDefined();
     }
+  });
+});
+
+describe('notes strings (ADR-0013)', () => {
+  const placeholders = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();
+  const noteIds = Object.keys(STRINGS.en).filter(id => id.startsWith('notes.'));
+
+  test('every locale has every notes string, with the same placeholders', () => {
+    expect(noteIds.length).toBeGreaterThan(60);
+    for (const locale of Object.keys(STRINGS)) {
+      for (const id of noteIds) {
+        const s = (STRINGS[locale] as Record<string, string | undefined>)[id];
+        expect([locale, id, typeof s]).toEqual([locale, id, 'string']);
+        expect([locale, id, placeholders(s as string)]).toEqual([
+          locale,
+          id,
+          placeholders((STRINGS.en as Record<string, string>)[id]),
+        ]);
+      }
+    }
+  });
+
+  test('tf fills placeholders and leaves unknown ones as written', () => {
+    expect(tf('notes.goToPage', {n: 12}, 'en')).toBe('Go to page 12');
+    expect(tf('notes.renamedFrom', {name: 'Rand'}, 'de')).toContain('Rand');
+    expect(tf('notes.searching', {page: 3}, 'en')).toContain('{total}');
   });
 });

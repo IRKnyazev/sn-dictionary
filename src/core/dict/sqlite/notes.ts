@@ -763,11 +763,10 @@ export const suggestSeries = async (
 ): Promise<SeriesSuggestion> => {
   const folder = folderOf(book);
   const folderName = baseName(folder);
-  const newName = folderName !== '' && !GENERIC_FOLDERS.has(folderName.toLowerCase())
-    ? folderName
-    : bookTitle(book);
+  const fromFolder = folderName !== '' && !GENERIC_FOLDERS.has(folderName.toLowerCase());
+  const newName = fromFolder ? folderName : bookTitle(book);
   if (db === null) {
-    return {sameFolder: [], newName};
+    return {sameFolder: [], newName, fromFolder};
   }
   const rows = await db.query<{book: string; glossary_id: number}>(
     S.SELECT_ALL_GLOSSARY_BOOKS,
@@ -783,7 +782,7 @@ export const suggestSeries = async (
     .filter(g => counts.has(g.id))
     .sort((a, b) => (counts.get(b.id) as number) - (counts.get(a.id) as number))
     .map(g => ({id: g.id, name: g.name}));
-  return {sameFolder, newName};
+  return {sameFolder, newName, fromFolder};
 };
 
 // The glossaries whose notes show in `book`: its series (if any), then

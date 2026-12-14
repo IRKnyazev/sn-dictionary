@@ -50,6 +50,11 @@ describe('readPlace', () => {
     expect((await readPlace(deps(), '  ')).anchor).toBeNull();
   });
 
+  it('tries each term until one is on the page', async () => {
+    expect((await readPlace(deps(), ["Rand's", 'Rand'])).anchor).toBe('Rand ran up the hill.');
+    expect((await readPlace(deps(), ['Mat', 'Perrin'])).anchor).toBeNull();
+  });
+
   it('has no anchor without a page or page text', async () => {
     expect((await readPlace(deps({page: failRes}), 'Rand')).anchor).toBeNull();
     expect((await readPlace(deps({text: failRes}), 'Rand')).anchor).toBeNull();
