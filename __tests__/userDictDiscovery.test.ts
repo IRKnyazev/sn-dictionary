@@ -7,9 +7,17 @@ import {
   discoverUserDicts,
   DEFAULT_USER_DICT_ROOT,
   type FileEntry,
+  type ImportJobDescriptor,
+  type StardictJobDescriptor,
 } from '../src/core/dict/userDictDiscovery';
 
 const ROOT = '/root';
+
+// Narrow a descriptor to the StarDict shape (fails the test if it is a CSV job).
+const asStardict = (job: ImportJobDescriptor): StardictJobDescriptor => {
+  expect(job.kind).toBe('stardict');
+  return job as StardictJobDescriptor;
+};
 const fileEntry = (path: string, type: 0 | 1): FileEntry => ({path, type});
 
 // Build a fileUtils + fetchFn pair. `tree` maps a directory path to its
@@ -97,7 +105,7 @@ describe('discoverUserDicts — StarDict-only descriptors', () => {
       {[`${dir}/meta.json`]: JSON.stringify({name: 'Hindi', language: 'hi'})},
     );
     const out = await discoverUserDicts(deps);
-    expect(out[0].synPath).toBe(`${dir}/base.syn`);
+    expect(asStardict(out[0]).synPath).toBe(`${dir}/base.syn`);
   });
 
   it('accepts a plain .dict (non-dz) member', async () => {
@@ -115,7 +123,7 @@ describe('discoverUserDicts — StarDict-only descriptors', () => {
       {[`${dir}/meta.json`]: JSON.stringify({name: 'Plain', language: 'en'})},
     );
     const out = await discoverUserDicts(deps);
-    expect(out[0].dictPath).toBe(`${dir}/d.dict`);
+    expect(asStardict(out[0]).dictPath).toBe(`${dir}/d.dict`);
   });
 
   it('sorts descriptors by sidecar name (case-insensitive)', async () => {
@@ -166,7 +174,7 @@ describe('discoverUserDicts — skip + isolation', () => {
     // No sidecarPath when there's no meta.json file.
     expect(out[0].sidecarPath).toBeUndefined();
     // The triple is still wired.
-    expect(out[0].ifoPath).toBe(`${dir}/base.ifo`);
+    expect(asStardict(out[0]).ifoPath).toBe(`${dir}/base.ifo`);
   });
 
   it('invalid-JSON meta.json -> WARN + fallback descriptor (NOT skipped)', async () => {
@@ -423,7 +431,7 @@ describe('discoverUserDicts — root handling', () => {
     const out = await discoverUserDicts(deps);
     expect(out).toHaveLength(1);
     expect(out[0].sidecar.name).toBe('Bare');
-    expect(out[0].setPath).toBe('bare');
+    expect(asStardict(out[0]).setPath).toBe('bare');
   });
 });
 

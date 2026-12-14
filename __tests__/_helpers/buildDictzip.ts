@@ -80,7 +80,12 @@ const deflateSegmented = (
     const end = Math.min(i + chunkSize, data.length);
     const piece = data.subarray(i, end);
     const isLast = end === data.length;
-    deflator.push(piece, isLast ? pako.constants.Z_FINISH : pako.constants.Z_FULL_FLUSH);
+    // @types/pako leaves Z_FULL_FLUSH out of FlushValues, though pako
+    // accepts it (it is zlib's full flush, needed for dictzip chunks).
+    const mode = (isLast
+      ? pako.constants.Z_FINISH
+      : pako.constants.Z_FULL_FLUSH) as unknown as pako.FlushValues;
+    deflator.push(piece, mode);
     flushBoundary();
     i = end;
   }

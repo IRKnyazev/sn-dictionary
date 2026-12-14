@@ -27,7 +27,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --tests com.sndict.imports.StarDictImporterTest
 
   lint:
-    name: Lint
+    name: Lint and type check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx eslint src/ App.tsx index.js __tests__/
+      - run: npx tsc --noEmit
 
   test:
     name: Test
@@ -50,14 +51,12 @@ jobs:
       - run: npm ci
       - run: npx jest --coverage
 
-  # buildPlugin.{sh,ps1} internally call `npm run prepare:dict` which
-  # fetches the WordNet StarDict from the dict.org mirror (~10MB), verifies
-  # its pinned SHA-256, and emits src/core/dict/data/baseDictData.ts before
-  # Metro bundles. The Windows job is what catches PowerShell-specific
-  # regressions in buildPlugin.ps1 — without it, a broken Windows build
-  # surface can land silently. Two separate jobs (rather than a matrix)
-  # because the `shell:` key cannot reference `matrix.*` — GitHub Actions
-  # evaluates it before matrix expansion.
+  # buildPlugin.sh internally calls `npm run prepare:dict`, which fetches
+  # the WordNet StarDict from the dict.org mirror (~10MB), verifies its
+  # pinned SHA-256, and builds base.db before Metro bundles. There is no
+  # Windows build job: buildPlugin.ps1 can't do the native (SQLite) build,
+  # so it could only ever produce a .snplg without app.npk. Windows users
+  # build with buildPlugin.sh under WSL.
   build-linux:
     name: Build (ubuntu-latest)
     needs: [lint, test]
@@ -85,39 +84,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: plugin-linux-${{ github.sha }}
-          path: build/outputs/SnDict.snplg
-          retention-days: 30
-
-  build-windows:
-    name: Build (windows-latest)
-    needs: [lint, test]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      # windows-latest ships Visual Studio 2026 (v18). node-gyp gained VS
-      # 2026 support in node-gyp 12.1.0 (bundled from npm 11.6.3); Node 20's
-      # default npm bundles node-gyp 10, which reads VS 2026 as "unknown
-      # version undefined" and fails the better-sqlite3 native build during
-      # `npm ci` (better-sqlite3 is a real build dep — scripts/buildBaseDb.mjs
-      # uses it). Upgrade npm so the compile works on the current image
-      # rather than pinning to the soon-retired windows-2022.
-      #
-      # Pinned to the 11.x line, NOT @latest: npm 12 dropped Node 20
-      # (engines: ^22.22.2 || ^24.15.0 || >=26.0.0), so `npm@latest` began
-      # failing this job with EBADENGINE before `npm ci` ever ran. 11.x
-      # still satisfies the node-gyp >=12.1.0 requirement above (11.19.1
-      # bundles node-gyp 12.4.0) while supporting Node ^20.17.0.
-      - run: npm install -g npm@^11.6.3
-      - run: npm ci
-      - name: Build plugin
-        shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .\buildPlugin.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: plugin-windows-${{ github.sha }}
           path: build/outputs/SnDict.snplg
           retention-days: 30

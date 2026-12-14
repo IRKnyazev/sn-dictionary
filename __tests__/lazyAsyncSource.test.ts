@@ -31,7 +31,7 @@ const buildDeps = (overrides: {
       overrides.lookup ??
       ((parsed: Map<string, string>, word: string) => {
         const def = parsed.get(word.toLowerCase());
-        return def ? {word, definition: def} : null;
+        return def ? {word, definition: def, format: 'plain' as const} : null;
       }),
     logger,
   };
@@ -45,8 +45,8 @@ describe('createLazyAsyncSource', () => {
     expect(loadSpy).not.toHaveBeenCalled();
     const a = await source.lookup('apple');
     const b = await source.lookup('banana');
-    expect(a).toEqual({word: 'apple', definition: 'fruit'});
-    expect(b).toEqual({word: 'banana', definition: 'yellow'});
+    expect(a).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
+    expect(b).toEqual({word: 'banana', definition: 'yellow', format: 'plain'});
     expect(loadSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -88,7 +88,7 @@ describe('createLazyAsyncSource', () => {
     );
     expect(await source.lookup('apple')).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('loader threw: flaky'));
-    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit'});
+    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
     expect(calls).toBe(2);
   });
 
@@ -109,7 +109,7 @@ describe('createLazyAsyncSource', () => {
     );
     expect(await source.lookup('apple')).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('parse threw: parse-fail'));
-    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit'});
+    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
   });
 
   test('logTag overrides the default name in warn messages', async () => {
@@ -202,7 +202,7 @@ describe('createLazyAsyncSource', () => {
       },
       lookup: (parsed, word) => {
         const def = parsed.get(word.toLowerCase());
-        return def ? {word, definition: def} : null;
+        return def ? {word, definition: def, format: 'plain' as const} : null;
       },
     });
     expect((await source.lookup('apple'))?.definition).toBe('fruit');

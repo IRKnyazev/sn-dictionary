@@ -1,11 +1,8 @@
 # Dictionary Plugin for Supernote
 
-![Tests](https://img.shields.io/badge/tests-1118%20passed-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-99%25%20lines%20%2F%2098%25%20branches-brightgreen)
-![Lint](https://img.shields.io/badge/lint-passing-brightgreen)
+[![CI](https://github.com/IRKnyazev/sn-dictionary/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/IRKnyazev/sn-dictionary/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/platform-Supernote-blue)
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![Version](https://img.shields.io/badge/version-1.1.0-blue)
 
 A Supernote plugin that adds offline English-word lookup to handwritten notes and PDFs. Lasso a word in your notes (handwritten or recognised) or select text in the PDF reader, tap **Lookup**, and the plugin shows the WordNet definition — multiple senses, part-of-speech, synonyms, and example sentences — in a centred popup. Everything runs on-device; no companion app, no cloud, no network calls at lookup time.
 
@@ -279,13 +276,13 @@ npm install
 4. `npm run build:base-db` — folds the WordNet entries + OMW + Moby thesaurus into a prebuilt `build/base.db`, staged at the **`.snplg` root** (the host extracts it to `plugins/<id>/base.db`).
 5. Metro bundle → `gradlew buildCustomApkDebug` → `app.npk` → zips everything into `SnDict.snplg`.
 
-`dict/wordnet/`, `dict/omw/`, and `build/` are git-ignored (regenerable). **`buildPlugin.ps1` does NOT support native builds** — it errors and points you to `buildPlugin.sh`.
+`dict/wordnet/`, `dict/omw/`, and `build/` are git-ignored (regenerable). **`buildPlugin.ps1` does NOT support native builds** — it stops with an error before packaging (a `.snplg` without `app.npk` can't open its dictionaries) and points you to `buildPlugin.sh`. On Windows, run `buildPlugin.sh` under WSL.
 
 > **Note on `nativeCodePackage`.** `PluginConfig.json`'s `nativeCodePackage` field (pointing at the built `app.npk`) is **injected by `./buildPlugin.sh` at build time** — it is not committed. Local native development therefore requires running `./buildPlugin.sh` (a Metro-only `npm start` won't produce the native module or wire it up).
 
 ## Installing on the device
 
-1. Build the plugin (`./buildPlugin.sh` on macOS/Linux, `.\buildPlugin.ps1` on Windows) or download `SnDict.snplg` from the [latest release](https://github.com/j-raghavan/sn-dictionary/releases).
+1. Build the plugin (`./buildPlugin.sh` on macOS, Linux or WSL) or download `SnDict.snplg` from the [latest release](https://github.com/j-raghavan/sn-dictionary/releases).
 2. Use the Supernote Partner App to copy `build/outputs/SnDict.snplg` to the `MyStyles` folder on your device.
 3. On the Supernote, navigate to **Settings → Apps → Plugins → Add Plugin** and select the file.
 4. Plugin appears as **Dictionary** (or 词典 / 詞典 / 辞書 / พจนานุกรม / Woordenboek depending on your device locale).
@@ -296,7 +293,7 @@ npm install
 npm test
 ```
 
-Covers 1,118 unit tests across 58 suites (gate: 97 %+ coverage), run against an in-memory `better-sqlite3` adapter that stands in for the on-device SQLite engine. Broadly: the **SQLite engine** (parameterized lookup, schema/migrations, multi-dict fan-out, the dictionary source), **import** (StarDict `.ifo`/`.idx`/`.syn` reader + dictzip, CSV/RFC-4180 parsing, the shared `runImport` verify→commit→audit spine), the **bootstrap composition root** (provisioning, reconcile, detached imports, the F3 dictionary manager, F7 delete with `sourcesAtRisk`), **settings persistence** (dict prefs, keep-sources, app settings), **export/restore** (the plugin-dir guard, space pre-check, per-file copy, the snapshot/close-writable restore flow), the **thesaurus** (lazy fetch + assembly), the **popup component** (lookup/settings/thesaurus tabs, found/not-found, add-word, copy), **HTML rendering** (`htmlParser` → spans / plain text), the **multilingual UI chrome** across all seven locales, the on-device adapter contracts (`rnSqliteDb` transaction/checkpoint semantics, `identityKey` never embedding a NUL), and the small SDK utility modules. The device-only native modules (coverage-excluded) are mirrored by these host adapters against the same ports.
+Covers 1,500+ unit tests across 60+ suites (gate: 97 %+ coverage; CI also runs ESLint and `tsc --noEmit`), run against an in-memory `better-sqlite3` adapter that stands in for the on-device SQLite engine. Broadly: the **SQLite engine** (parameterized lookup, schema/migrations, multi-dict fan-out, the dictionary source), **import** (StarDict `.ifo`/`.idx`/`.syn` reader + dictzip, CSV/RFC-4180 parsing, the shared `runImport` verify→commit→audit spine), the **bootstrap composition root** (provisioning, reconcile, detached imports, the F3 dictionary manager, F7 delete with `sourcesAtRisk`), **settings persistence** (dict prefs, keep-sources, app settings), **export/restore** (the plugin-dir guard, space pre-check, per-file copy, the snapshot/close-writable restore flow), the **thesaurus** (lazy fetch + assembly), the **popup component** (lookup/settings/thesaurus tabs, found/not-found, add-word, copy), **HTML rendering** (`htmlParser` → spans / plain text), the **multilingual UI chrome** across all seven locales, the on-device adapter contracts (`rnSqliteDb` transaction/checkpoint semantics, `identityKey` never embedding a NUL), and the small SDK utility modules. The device-only native modules (coverage-excluded) are mirrored by these host adapters against the same ports.
 
 Coverage thresholds are enforced in `jest.config.js` at **97%** statements / branches / functions / lines globally. Current measured coverage is **100% statements / 97.76% branches / 100% functions / 100% lines** across `src/`.
 
@@ -377,7 +374,7 @@ index.js                         plugin entry: PluginManager.init, button + hand
 App.tsx                          React Native root: renders DefinitionPopup
 PluginConfig.json                plugin metadata (id, version, locale-aware name)
 buildPlugin.sh                   build (macOS/Linux): prepare:dict + bundle + .snplg
-buildPlugin.ps1                  build (Windows): same pipeline as buildPlugin.sh
+buildPlugin.ps1                  build (Windows): stops before the native build; use buildPlugin.sh under WSL
 ```
 
 ## Architecture notes

@@ -30,7 +30,8 @@ export const getPenToolObserver =
   (): React.ComponentType<PenToolObserverProps> | null => {
     if (cached === undefined) {
       try {
-        const {requireNativeComponent} = require('react-native');
+        const {requireNativeComponent} =
+          require('react-native') as typeof import('react-native');
         cached = requireNativeComponent<PenToolObserverProps>(
           'SnDictPenToolObserver',
         );

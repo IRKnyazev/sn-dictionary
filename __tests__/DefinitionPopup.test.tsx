@@ -544,11 +544,11 @@ describe('DefinitionPopup', () => {
           hits: [
             {
               source: 'medical-en',
-              entry: {word: 'apple', definition: 'a pomaceous fruit (medical)'},
+              entry: {word: 'apple', definition: 'a pomaceous fruit (medical)', format: 'plain' as const},
             },
             {
               source: 'WordNet',
-              entry: {word: 'apple', definition: 'an edible fruit (WordNet)'},
+              entry: {word: 'apple', definition: 'an edible fruit (WordNet)', format: 'plain' as const},
             },
           ],
           loading: [],
@@ -575,11 +575,11 @@ describe('DefinitionPopup', () => {
         hits: [
           {
             source: 'a',
-            entry: {word: 'CustomCanonical', definition: 'def-a'},
+            entry: {word: 'CustomCanonical', definition: 'def-a', format: 'plain' as const},
           },
           {
             source: 'b',
-            entry: {word: 'WordNetCanonical', definition: 'def-b'},
+            entry: {word: 'WordNetCanonical', definition: 'def-b', format: 'plain' as const},
           },
         ],
         loading: [],
@@ -963,7 +963,7 @@ describe('DefinitionPopup — Definition/Thesaurus toggle', () => {
     const tree = renderPopup();
     act(() => showDefinition(wordnetHit('happy', 'feeling joy')));
 
-    const press = label =>
+    const press = (label: string) =>
       tree.root
         .findAll(n => n.props.accessibilityLabel === label && n.props.onPress)[0]
         .props.onPress();
@@ -2862,7 +2862,7 @@ const fireToolDown = (tree: ReactTestRenderer, toolType: string): void => {
 const pressBackdrop = (tree: ReactTestRenderer): void => {
   const layer = tree.root.find(
     n =>
-      n.type === 'Pressable' &&
+      (n.type as string) === 'Pressable' &&
       n.props.style &&
       n.props.style.flex === 1,
   );
@@ -3150,7 +3150,7 @@ const flattenStyle = (s: unknown): Record<string, unknown> => {
 const findCardStyle = (tree: ReactTestRenderer): Record<string, unknown> => {
   const card = tree.root.findAll(
     n =>
-      n.type === 'View' &&
+      (n.type as string) === 'View' &&
       flattenStyle(n.props.style).backgroundColor === '#ffffff',
   );
   expect(card).toHaveLength(1);
@@ -3159,7 +3159,7 @@ const findCardStyle = (tree: ReactTestRenderer): Record<string, unknown> => {
 
 // The scrolling body. Only one ScrollView renders in the result kind.
 const findBodyStyle = (tree: ReactTestRenderer): Record<string, unknown> =>
-  flattenStyle(tree.root.findAll(n => n.type === 'ScrollView')[0].props.style);
+  flattenStyle(tree.root.findAll(n => (n.type as string) === 'ScrollView')[0].props.style);
 
 const tryFindMaxBtn = (
   tree: ReactTestRenderer,
@@ -3175,8 +3175,11 @@ const findMaxBtn = (
   label: 'Maximize window' | 'Restore window',
 ) => tryFindMaxBtn(tree, label)[0];
 
-const maximize = (tree: ReactTestRenderer): void =>
-  act(() => findMaxBtn(tree, 'Maximize window').props.onPress());
+const maximize = (tree: ReactTestRenderer): void => {
+  act(() => {
+    findMaxBtn(tree, 'Maximize window').props.onPress();
+  });
+};
 
 describe('DefinitionPopup — maximize toggle', () => {
   test('the result header renders the toggle, in the Normal state', () => {
@@ -3699,7 +3702,7 @@ const findLevelLabel = (tree: ReactTestRenderer): string => {
   const slot = tree.root.findAll(
     n => n.props.style === popupStyles.fontSizeIndicator,
   )[0];
-  return String(slot.findAll(n => n.type === 'Text')[0].props.children);
+  return String(slot.findAll(n => (n.type as string) === 'Text')[0].props.children);
 };
 
 const LEVEL_LABELS = ['S', 'M', 'L', 'XL', '2X'];
@@ -3744,7 +3747,7 @@ describe('DefinitionPopup — five font levels', () => {
         n => n.props.style === popupStyles.fontSizeIndicator,
       );
       expect(slot).toHaveLength(1);
-      expect(slot[0].findAll(n => n.type === 'Text')).toHaveLength(1);
+      expect(slot[0].findAll(n => (n.type as string) === 'Text')).toHaveLength(1);
       // Character count as a PROXY for width — it is not a measurement.
       // Two narrow capitals fit with ~10dp to spare, three ('XXL') fill
       // the box exactly; but 'WW' is also two characters and would

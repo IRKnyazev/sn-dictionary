@@ -22,7 +22,7 @@ const buildDeps = (overrides: Partial<DefineDeps> = {}): DefineDeps => {
   const calls: string[] = [];
   const lookupResult: LookupResult = {
     queriedFor: 'hello',
-    hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting'}}],
+    hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting', format: 'plain' as const}}],
     loading: [],
   };
   const showResult = jest.fn();
@@ -295,7 +295,7 @@ describe('onNoteLassoDefine', () => {
     };
     const finalSnapshot: LookupResult = {
       queriedFor: 'hello',
-      hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting'}}],
+      hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting', format: 'plain' as const}}],
       loading: [],
     };
     const deps = buildDeps({

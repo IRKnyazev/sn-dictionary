@@ -512,7 +512,7 @@ bootstrap(bootstrapPorts, logger)
           () =>
             handle.listDictPrefs().then(rb =>
               logger.log(
-                `[settings] readback <- ` +
+                '[settings] readback <- ' +
                   rb
                     .map(x => `${x.prefKey}=${x.enabled ? 'on' : 'off'}`)
                     .join(' | '),
