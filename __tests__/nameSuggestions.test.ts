@@ -7,6 +7,7 @@ import {
   NAME_LIMIT,
   tokenize,
 } from '../src/core/notes/nameSuggestions';
+import {cleanPageText} from '../src/core/notes/pageText';
 
 const names = (pages: string[], exclude: string[] = [], limit?: number) => {
   const tally = createNameTally();
@@ -100,6 +101,20 @@ describe('name tally', () => {
     expect(names(pages, [], 2).map(n => n.name)).toEqual(['Zed', 'Amy']);
     const many = Array.from({length: NAME_LIMIT + 5}, (_, i) => `saw Name${String.fromCharCode(65 + (i % 26))}${i}, saw Name${String.fromCharCode(65 + (i % 26))}${i}.`);
     expect(names(many)).toHaveLength(NAME_LIMIT);
+  });
+
+  it('reads single-quoted speech as a sentence start, as the page text has it', () => {
+    const page = cleanPageText(
+      'He said, \u2018Then Rand went home.\u2019 Later, \u2018Then Rand came back.\u2019 Rand smiled at Mat\u2019s horse, at Rand.',
+    );
+    // Not "Then Rand": the closing quote before "Rand smiled" is no start.
+    expect(names([page])).toEqual([{name: 'Rand', count: 4}]);
+  });
+
+  it('leaves out a note written with a curly apostrophe', () => {
+    const page = cleanPageText('saw Muad\u2019Dib, saw Muad\u2019Dib.');
+    expect(names([page])).toEqual([{name: "Muad'Dib", count: 2}]);
+    expect(names([page], ['Muad\u2019Dib'])).toEqual([]);
   });
 
   it('ignores scripts without case', () => {

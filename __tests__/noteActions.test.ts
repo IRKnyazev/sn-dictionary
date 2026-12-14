@@ -459,10 +459,33 @@ describe('exportGlossary', () => {
     expect(files['Glossary - Wheel of Time.csv']).toContain('Wheel of Time,Rand,');
   });
 
-  it('fails when shared storage is refused or the write throws', async () => {
-    const refused = await harness({exportFile: async () => null});
-    expect(await createNoteActions(refused.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'failed'});
+  it('names General in English, as stored, whatever its label', async () => {
+    const names: string[] = [];
+    const h = await harness({
+      exportFile: async (name: string) => {
+        names.push(name);
+        return `/x/${name}`;
+      },
+    });
+    const outcome = await createNoteActions(h.deps).exportGlossary(1, {...LABELS, title: 'Allgemein'});
+    expect(outcome.ok).toBe(true);
+    expect(names).toEqual(['Glossary - General.md', 'Glossary - General.csv']);
+  });
 
+  it('says when shared storage is refused, and which file was saved before a failure', async () => {
+    const refused = await harness({exportFile: async () => null});
+    expect(await createNoteActions(refused.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'noAccess'});
+
+    const writes = [async (name: string) => `/x/${name}`, async () => Promise.reject(new Error('disk full'))];
+    const half = await harness({exportFile: async (name: string) => (writes.shift() as (n: string) => Promise<string>)(name)});
+    expect(await createNoteActions(half.deps).exportGlossary(1, LABELS)).toEqual({
+      ok: false,
+      reason: 'failed',
+      saved: ['/x/Glossary - General.md'],
+    });
+  });
+
+  it('fails when the write throws', async () => {
     const h = await harness({exportFile: async () => Promise.reject(new Error('disk full'))});
     expect(await createNoteActions(h.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'failed'});
     expect(h.deps.logger.warn).toHaveBeenCalledWith('[notes] export failed: disk full');

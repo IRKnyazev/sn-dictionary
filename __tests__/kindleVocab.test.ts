@@ -13,6 +13,8 @@ import {
   exportKindleVocab,
   insertMany,
   kindleRows,
+  NO_BOOK_KEY,
+  writeKindleTables,
   type KindleExportDeps,
   type LookupRow,
 } from '../src/core/dict/sqlite/kindleVocab';
@@ -67,12 +69,14 @@ describe('kindleRows', () => {
     expect(rows.books).toEqual([
       ['sndict:Eye of the World.epub', '', 'sndict:Eye of the World.epub', 'en', 'Eye of the World', ''],
       ['sndict:Great Hunt.epub', '', 'sndict:Great Hunt.epub', 'en', 'Great Hunt', ''],
+      // Lookups made outside a book: one book of their own.
+      [NO_BOOK_KEY, '', NO_BOOK_KEY, 'en', 'SnDict', ''],
     ]);
     expect(rows.lookups.map(l => [l[0], l[1], l[2], l[5]])).toEqual([
       ['sndict:Eye of the World.epub:1', "en:ta'veren", 'sndict:Eye of the World.epub', 'He is ta’veren.'],
       ['sndict:Great Hunt.epub:2', "en:ta'veren", 'sndict:Great Hunt.epub', null],
-      ['sndict:3', 'en:two rivers', null, null],
-      ['sndict:4', 'en:rand', null, null],
+      ['sndict:3', 'en:two rivers', NO_BOOK_KEY, null],
+      ['sndict:4', 'en:rand', NO_BOOK_KEY, null],
     ]);
     expect(rows.dicts).toEqual([[DICT_KEY, '', 'en', 'en']]);
   });
@@ -178,5 +182,29 @@ describe('exportKindleVocab', () => {
     });
     expect(await exportKindleVocab(d)).toEqual({ok: false, reason: 'failed'});
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the tables again when a write fails part way', async () => {
+    const file = path.join(dir, 'Kindle-vocab.db');
+    const db = (await openBetterSqliteDb(file)()) as SqliteDb;
+    const rows = kindleRows([row('Rand'), row('Moiraine')]);
+    const run = db.run.bind(db);
+    jest.spyOn(db, 'run').mockImplementation(async (sql, params) =>
+      /^INSERT INTO LOOKUPS/.test(sql) ? Promise.reject(new Error('disk full')) : run(sql, params),
+    );
+    await expect(writeKindleTables(db, rows)).rejects.toThrow('disk full');
+    // WORDS was written before the failure, and is gone again.
+    expect(await db.query("SELECT name FROM sqlite_master WHERE type = 'table'")).toEqual([]);
+
+    // A failing drop on the way out doesn't hide the first error.
+    let drops = 0;
+    jest.spyOn(db, 'run').mockImplementation(async (sql, params) => {
+      if (/^DROP/.test(sql) && ++drops > 4) {
+        return Promise.reject(new Error('locked'));
+      }
+      return /^INSERT INTO LOOKUPS/.test(sql) ? Promise.reject(new Error('disk full')) : run(sql, params);
+    });
+    await expect(writeKindleTables(db, rows)).rejects.toThrow('disk full');
+    await db.close();
   });
 });

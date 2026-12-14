@@ -9,7 +9,7 @@
 // a single word must never be seen in lower case ("Then", "Light" are
 // words; "Moiraine" is not).
 
-import {isWordChar} from './pageText';
+import {cleanPageText, isWordChar} from './pageText';
 
 export type NameSuggestion = {
   // As most often written.
@@ -32,6 +32,9 @@ const NEVER_FIRST = new Set(['a', 'i', "i'm", "i'll", "i've", "i'd"]);
 
 // What ends a sentence or opens quoted speech, between two words.
 const STARTS_SENTENCE = /[.!?:"([\u201C\u2026]/;
+// A single quote opening speech (\u2018 is made ' with the page text):
+// after a space, or first. An apostrophe inside a word never gets here.
+const OPENS_QUOTE = /(^|\s)'$/;
 
 type Token = {
   word: string;
@@ -64,7 +67,7 @@ export const tokenize = (text: string): Token[] => {
     }
     tokens.push({
       word: text.slice(i, j),
-      start: tokens.length === 0 || STARTS_SENTENCE.test(sep),
+      start: tokens.length === 0 || STARTS_SENTENCE.test(sep) || OPENS_QUOTE.test(sep),
       joined: sep === ' ',
     });
     sep = '';
@@ -188,7 +191,8 @@ export const createNameTally = (): NameTally => {
           add(text, n, 'start');
         }
       }
-      const excluded = new Set(exclude.map(e => e.trim().toLowerCase()));
+      // Cleaned like the page text, so that "Muad\u2019Dib" leaves out "Muad'Dib".
+      const excluded = new Set(exclude.map(e => cleanPageText(e).toLowerCase()));
       const names: NameSuggestion[] = [];
       for (const [key, tally] of tallies) {
         const count = tally.mid + tally.start;

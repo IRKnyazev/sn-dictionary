@@ -48,7 +48,7 @@ describe('kindleMessage', () => {
   it('says how many lookups were copied, that there are none, or that it failed', () => {
     expect(kindleMessage({ok: true, words: 2, lookups: 3})).toBe('Saved 3 lookups to EXPORT/SnDict/Kindle/vocab.db');
     expect(kindleMessage({ok: false, reason: 'empty'})).toBe('No lookups recorded yet.');
-    expect(kindleMessage({ok: false, reason: 'unavailable'})).toBe("Couldn't make the copy.");
+    expect(kindleMessage({ok: false, reason: 'unavailable'})).toContain("isn't allowed to save files");
     expect(kindleMessage({ok: false, reason: 'failed'})).toBe("Couldn't make the copy.");
   });
 });

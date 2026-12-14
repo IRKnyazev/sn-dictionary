@@ -13,7 +13,12 @@ export const kindleMessage = (outcome: KindleExportOutcome): string => {
   if (outcome.ok) {
     return tf('history.kindleDone', {n: outcome.lookups});
   }
-  return outcome.reason === 'empty' ? t('history.kindleEmpty') : t('history.kindleFailed');
+  // Unavailable: no shared storage, the one thing the user can change.
+  return outcome.reason === 'empty'
+    ? t('history.kindleEmpty')
+    : outcome.reason === 'unavailable'
+      ? t('files.noAccess')
+      : t('history.kindleFailed');
 };
 
 export default function HistorySection(): React.JSX.Element | null {

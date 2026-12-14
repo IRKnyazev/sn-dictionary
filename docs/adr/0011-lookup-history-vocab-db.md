@@ -48,8 +48,8 @@ Tools made for Kindle's Vocabulary Builder (flashcard importers, Anki add-ons) r
 
 - `WORDS (id, word, stem, lang, category, timestamp, profileid)`: one row per stem, id `en:<stem>` (the stem is the normalized key), the form first looked up, category 0 ("learning"), the first lookup's time.
 - `LOOKUPS (id, word_key, book_key, dict_key, pos, usage, timestamp)`: one row per lookup, with the sentence as `usage`; `pos` is empty (the history keeps no position).
-- `BOOK_INFO (id, asin, guid, lang, title, authors)`: one row per file, its name as the title; `id` and `guid` are the same key, since tools join on either; no authors.
+- `BOOK_INFO (id, asin, guid, lang, title, authors)`: one row per file, its name as the title; `id` and `guid` are the same key, since tools join on either; no authors. Lookups made outside a book go under a book titled "SnDict" (key `sndict`), so that tools joining `LOOKUPS` to `BOOK_INFO` keep them.
 - `DICT_INFO (id, asin, langin, langout)`: one row for SnDict.
 
-Timestamps are milliseconds since 1970, as on a Kindle; the language is `en`. Lookups of punctuation only are left out. The copy is in a folder of its own, so it never meets our vocab.db (SQLite table names ignore case: `LOOKUPS` and `lookups` would clash), and it is queued behind history writes since both open vocab.db. Rows go in many per INSERT, because each statement commits on its own on the device.
+Timestamps are milliseconds since 1970, as on a Kindle. The history keeps no language per lookup, so every word is marked English (`en`), whatever the dictionary: the copy is English-only. Lookups of punctuation only are left out. A write that fails part way drops the Kindle tables again, so no copy that looks whole but isn't is left. The copy is in a folder of its own, so it never meets our vocab.db (SQLite table names ignore case: `LOOKUPS` and `lookups` would clash), and it is queued behind history writes since both open vocab.db. Rows go in many per INSERT, because each statement commits on its own on the device.
 

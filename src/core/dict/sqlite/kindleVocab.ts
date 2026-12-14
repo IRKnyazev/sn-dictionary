@@ -9,11 +9,14 @@
 //   LOOKUPS    one row per lookup: the word, book and dictionary keys,
 //              the sentence (usage), the time
 //   BOOK_INFO  one row per book: the file name as the title; id and guid
-//              are the same key, since tools join on either
+//              are the same key, since tools join on either. Lookups
+//              made outside a book go under a book titled "SnDict"
 //   DICT_INFO  one row for SnDict
 //
 // Timestamps are milliseconds since 1970, as on a Kindle. The history
-// stores no author or page, so authors and pos are empty.
+// stores no author or page, so authors and pos are empty. It doesn't
+// store the language of a lookup either, so every word is marked
+// English ("en"), whatever the dictionary.
 
 import {bookTitle} from '../../notes/readingPlace';
 import type {OpenSqliteDb, SqlParam, SqliteDb} from './db';
@@ -36,6 +39,10 @@ export const SELECT_LOOKUPS_IN_ORDER =
   'SELECT word, usage, book, timestamp FROM lookups ORDER BY timestamp, rowid';
 
 export const DICT_KEY = 'sndict';
+// The book of lookups made outside one. Book keys are "sndict:<file>",
+// so this one can't clash with a book's.
+export const NO_BOOK_KEY = DICT_KEY;
+const NO_BOOK_TITLE = 'SnDict';
 // Kindle's "learning" category (100 is "mastered").
 const LEARNING = 0;
 // SQLite's oldest limit on bound values per statement is 999.
@@ -82,15 +89,14 @@ export const kindleRows = (rows: readonly LookupRow[], lang = 'en'): KindleRows 
     if (!words.has(wordKey)) {
       words.set(wordKey, [wordKey, word, stem, lang, LEARNING, at, '']);
     }
-    let bookKey: string | null = null;
-    if (row.book !== null && row.book !== '') {
-      bookKey = `${DICT_KEY}:${row.book}`;
-      if (!books.has(bookKey)) {
-        books.set(bookKey, [bookKey, '', bookKey, lang, bookTitle(row.book), '']);
-      }
+    const inBook = row.book !== null && row.book !== '';
+    const bookKey = inBook ? `${DICT_KEY}:${row.book}` : NO_BOOK_KEY;
+    if (!books.has(bookKey)) {
+      const title = inBook ? bookTitle(row.book as string) : NO_BOOK_TITLE;
+      books.set(bookKey, [bookKey, '', bookKey, lang, title, '']);
     }
     lookups.push([
-      `${bookKey ?? DICT_KEY}:${lookups.length + 1}`,
+      `${bookKey}:${lookups.length + 1}`,
       wordKey,
       bookKey,
       DICT_KEY,
@@ -129,19 +135,30 @@ export const insertMany = async (
   }
 };
 
-// Replace the Kindle tables in `dest` with `rows`.
-export const writeKindleTables = async (dest: SqliteDb, rows: KindleRows): Promise<void> => {
-  await dest.run(LOOKUPS_JOURNAL_MODE);
+const dropKindleTables = async (dest: SqliteDb): Promise<void> => {
   for (const table of KINDLE_TABLES) {
     await dest.run(`DROP TABLE IF EXISTS ${table}`);
   }
-  for (const sql of CREATE_KINDLE_TABLES) {
-    await dest.run(sql);
+};
+
+// Replace the Kindle tables in `dest` with `rows`. Each statement commits
+// on its own, so a failure part way drops the tables again (as far as it
+// can) rather than leave a copy that looks whole but isn't.
+export const writeKindleTables = async (dest: SqliteDb, rows: KindleRows): Promise<void> => {
+  await dest.run(LOOKUPS_JOURNAL_MODE);
+  await dropKindleTables(dest);
+  try {
+    for (const sql of CREATE_KINDLE_TABLES) {
+      await dest.run(sql);
+    }
+    await insertMany(dest, 'WORDS', rows.words);
+    await insertMany(dest, 'LOOKUPS', rows.lookups);
+    await insertMany(dest, 'BOOK_INFO', rows.books);
+    await insertMany(dest, 'DICT_INFO', rows.dicts);
+  } catch (e) {
+    await dropKindleTables(dest).catch(() => undefined);
+    throw e;
   }
-  await insertMany(dest, 'WORDS', rows.words);
-  await insertMany(dest, 'LOOKUPS', rows.lookups);
-  await insertMany(dest, 'BOOK_INFO', rows.books);
-  await insertMany(dest, 'DICT_INFO', rows.dicts);
 };
 
 export type KindleExportDeps = {

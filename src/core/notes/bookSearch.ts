@@ -42,7 +42,8 @@ export type FindHandle = {
 // The name scan's progress: pages up to the reader's (`total` is how
 // many that is) and the suggestions once done.
 export type NameProgress = {
-  state: FindState;
+  // noPage: the reader's page couldn't be read; scanning again may work.
+  state: FindState | 'noPage';
   scanned: number;
   total: number;
   // The open book, to tell whether a remembered scan is this book's.
@@ -330,6 +331,9 @@ export const createBookSearch = (deps: BookSearchDeps): BookSearch => {
           (_page, text) => tally.addPage(text),
           r => onProgress(progress(r)),
         );
+        if (w.current === null && isSearchableBook(w.book)) {
+          return {...progress(w), state: 'noPage'};
+        }
         return progress(w, w.state === 'done' || w.state === 'stopped' ? tally.result(exclude) : []);
       },
       () => ({state: 'noText', scanned: 0, total: 0, book: null, names: []}),

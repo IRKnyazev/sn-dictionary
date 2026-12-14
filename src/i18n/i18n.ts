@@ -166,7 +166,11 @@ export type StringId =
   | 'history.kindleDone'
   | 'history.kindleEmpty'
   | 'history.kindleFailed'
-  | 'notes.suggestHint';
+  | 'notes.suggestHint'
+  | 'notes.noPage'
+  | 'notes.exporting'
+  | 'notes.exportPartial'
+  | 'files.noAccess';
 
 // Locale codes use the firmware's convention: en, zh_CN, zh_TW, ja,
 // th, nl. Underscore (not hyphen) matches PluginButton.nameMap shape
@@ -326,6 +330,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': 'No lookups recorded yet.',
     'history.kindleFailed': "Couldn't make the copy.",
     'notes.suggestHint': "Capitalized names from the pages up to this one that aren't notes yet.",
+    'notes.noPage': "Couldn't tell which page you're on. Scan again.",
+    'notes.exporting': 'Exporting…',
+    'notes.exportPartial': 'Only {path} was saved; the rest failed.',
+    'files.noAccess': "SnDict isn't allowed to save files. Allow its file access, then try again.",
   },
   zh_CN: {
     'popup.synonyms': '同义词',
@@ -476,6 +484,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': '还没有查词记录。',
     'history.kindleFailed': '无法生成副本。',
     'notes.suggestHint': '到本页为止出现、尚未记为笔记的大写名字。',
+    'notes.noPage': '无法确定当前页。请重新扫描。',
+    'notes.exporting': '正在导出…',
+    'notes.exportPartial': '只保存了 {path}，其余的失败了。',
+    'files.noAccess': 'SnDict 没有保存文件的权限。请允许其文件访问后重试。',
   },
   zh_TW: {
     'popup.synonyms': '同義詞',
@@ -626,6 +638,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': '還沒有查詞記錄。',
     'history.kindleFailed': '無法產生副本。',
     'notes.suggestHint': '到本頁為止出現、尚未記為筆記的大寫名字。',
+    'notes.noPage': '無法確定目前的頁面。請重新掃描。',
+    'notes.exporting': '正在匯出…',
+    'notes.exportPartial': '只儲存了 {path}，其餘的失敗了。',
+    'files.noAccess': 'SnDict 沒有儲存檔案的權限。請允許其檔案存取後重試。',
   },
   ja: {
     'popup.synonyms': '類義語',
@@ -779,6 +795,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': 'まだ検索履歴がありません。',
     'history.kindleFailed': 'コピーを作成できませんでした。',
     'notes.suggestHint': 'このページまでに出てきた、まだメモにしていない大文字の名前。',
+    'notes.noPage': '現在のページがわかりませんでした。もう一度スキャンしてください。',
+    'notes.exporting': '書き出し中…',
+    'notes.exportPartial': '{path} だけ保存しました。残りは失敗しました。',
+    'files.noAccess': 'SnDict にはファイルを保存する権限がありません。ファイルへのアクセスを許可してから、もう一度お試しください。',
   },
   th: {
     'popup.synonyms': 'คำพ้องความหมาย',
@@ -932,6 +952,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': 'ยังไม่มีประวัติการค้นหา',
     'history.kindleFailed': 'สร้างสำเนาไม่ได้',
     'notes.suggestHint': 'ชื่อที่ขึ้นต้นด้วยตัวพิมพ์ใหญ่จากหน้าที่อ่านมาถึงหน้านี้ ซึ่งยังไม่ได้จดเป็นโน้ต',
+    'notes.noPage': 'ไม่ทราบว่าคุณอยู่หน้าไหน สแกนอีกครั้ง',
+    'notes.exporting': 'กำลังส่งออก…',
+    'notes.exportPartial': 'บันทึกได้เพียง {path} ส่วนที่เหลือไม่สำเร็จ',
+    'files.noAccess': 'SnDict ไม่ได้รับอนุญาตให้บันทึกไฟล์ โปรดอนุญาตการเข้าถึงไฟล์ แล้วลองอีกครั้ง',
   },
   nl: {
     'popup.synonyms': 'Synoniemen',
@@ -1088,6 +1112,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': 'Nog geen opzoekingen.',
     'history.kindleFailed': 'Kon de kopie niet maken.',
     'notes.suggestHint': "Namen met een hoofdletter uit de pagina's tot en met deze, die nog geen notitie zijn.",
+    'notes.noPage': 'Kon niet zien op welke pagina je bent. Scan opnieuw.',
+    'notes.exporting': 'Exporteren…',
+    'notes.exportPartial': 'Alleen {path} is opgeslagen; de rest is mislukt.',
+    'files.noAccess': 'SnDict mag geen bestanden opslaan. Geef toegang tot bestanden en probeer het opnieuw.',
   },
   de: {
     'popup.synonyms': 'Synonyme',
@@ -1244,6 +1272,10 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'history.kindleEmpty': 'Noch keine Suchen gespeichert.',
     'history.kindleFailed': 'Die Kopie konnte nicht erstellt werden.',
     'notes.suggestHint': 'Großgeschriebene Namen aus den Seiten bis zu dieser, die noch keine Notiz sind.',
+    'notes.noPage': 'Die aktuelle Seite ließ sich nicht ermitteln. Bitte erneut scannen.',
+    'notes.exporting': 'Wird exportiert…',
+    'notes.exportPartial': 'Nur {path} wurde gespeichert; der Rest ist fehlgeschlagen.',
+    'files.noAccess': 'SnDict darf keine Dateien speichern. Erlaube den Dateizugriff und versuche es erneut.',
   },
 };
 

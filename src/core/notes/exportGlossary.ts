@@ -36,21 +36,33 @@ export const CSV_COLUMNS = [
 // Where the user sees shared storage begin.
 const STORAGE_ROOT = '/storage/emulated/0/';
 const MAX_NAME_CHARS = 80;
+// A file name may be 255 bytes. CJK takes 3 a character and emoji 4, and
+// the native write adds ".tmp", so the name itself stays under this.
+const MAX_NAME_BYTES = 200;
 const BOM = String.fromCharCode(0xfeff);
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-// "Glossary - <name>.<ext>", with the characters a file name can't hold
-// taken out.
+const utf8Bytes = (c: string): number => {
+  const code = c.codePointAt(0) as number;
+  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+};
+
+// "Glossary - <name>.<ext>": control characters taken out, and the ones a
+// file name can't hold made "_" (so that "Dune: Messiah" and "Dune
+// Messiah" stay two files).
 export const exportFileName = (title: string, ext: 'md' | 'csv'): string => {
   const kept = Array.from(oneLine(title))
     .filter(c => {
       const code = c.charCodeAt(0);
-      return code >= 32 && code !== 127 && !'\\/:*?"<>|'.includes(c);
+      return code >= 32 && code !== 127;
     })
+    .map(c => ('\\/:*?"<>|'.includes(c) ? '_' : c))
     .join('');
+  let bytes = 0;
   const name = Array.from(oneLine(kept).replace(/^[.\s]+|[.\s]+$/g, ''))
     .slice(0, MAX_NAME_CHARS)
+    .filter(c => (bytes += utf8Bytes(c)) <= MAX_NAME_BYTES)
     .join('')
     .trim();
   return `Glossary - ${name === '' ? 'Untitled' : name}.${ext}`;

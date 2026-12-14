@@ -289,12 +289,16 @@ describe('scanNames', () => {
     });
     expect(await handle.done).toMatchObject({state: 'stopped', names: []});
 
+    // The reader's page unknown: worth another try, not "no text".
     const lost = fakeDeps({path: BOOK, current: null, pages: PAGES});
     expect(await createBookSearch(lost.deps).scanNames([], () => undefined).done).toMatchObject({
-      state: 'noText',
+      state: 'noPage',
       total: 0,
     });
     expect(lost.reads).toEqual([]);
+    // A handwritten note has no text, whatever the page.
+    const note = fakeDeps({path: '/Note/Ideas.note', current: null, pages: PAGES});
+    expect(await createBookSearch(note.deps).scanNames([], () => undefined).done).toMatchObject({state: 'noText'});
   });
 
   it('turns a crash into "no text"', async () => {

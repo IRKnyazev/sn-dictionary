@@ -10,6 +10,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import type {BookSearch, NameProgress, NameScanHandle} from '../../core/notes/bookSearch';
+import {cleanPageText} from '../../core/notes/pageText';
 import {popupStyles as styles} from '../popupStyles';
 import {noteStyles as ns} from './noteStyles';
 import {t, tf} from '../../i18n/i18n';
@@ -30,14 +31,21 @@ const Button = ({label, onPress}: {label: string; onPress: () => void}): React.J
 
 export default function NameSuggestions(props: {
   search: BookSearch;
-  // The open book; a scan kept from another book is not shown.
+  // The open book and the reader's page (0-based): a scan kept from
+  // another book, or from before the reader moved on, is not shown.
   book: string | null;
+  page: number | null;
   // Names and nicknames that already have notes.
   exclude: readonly string[];
   onPick: (name: string) => void;
   onClose: () => void;
 }): React.JSX.Element {
-  const kept = remembered !== null && remembered.book === props.book ? remembered : null;
+  const kept =
+    remembered !== null &&
+    remembered.book === props.book &&
+    (props.page === null || remembered.total === props.page + 1)
+      ? remembered
+      : null;
   const [progress, setProgress] = useState<NameProgress | null>(kept);
   const handle = useRef<NameScanHandle | null>(null);
   const live = useRef(true);
@@ -70,7 +78,7 @@ export default function NameSuggestions(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const excluded = new Set(props.exclude.map(e => e.trim().toLowerCase()));
+  const excluded = new Set(props.exclude.map(e => cleanPageText(e).toLowerCase()));
   const names = (progress?.names ?? []).filter(n => !excluded.has(n.name.toLowerCase()));
   const searching = progress === null || progress.state === 'searching';
 
@@ -89,6 +97,8 @@ export default function NameSuggestions(props: {
         </View>
       ) : progress.state === 'noText' ? (
         <Text style={ns.unavailable}>{t('notes.noText')}</Text>
+      ) : progress.state === 'noPage' ? (
+        <Text style={ns.unavailable}>{t('notes.noPage')}</Text>
       ) : names.length === 0 ? (
         <Text style={ns.unavailable}>{t('notes.noSuggestions')}</Text>
       ) : (

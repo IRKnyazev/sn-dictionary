@@ -33,7 +33,7 @@ import {
   type PopupActions,
   __testing__,
 } from '../src/ui/popupController';
-import type {GlossaryData, NoteActions, NotesContext} from '../src/core/notes/noteActions';
+import type {ExportOutcome, GlossaryData, NoteActions, NotesContext} from '../src/core/notes/noteActions';
 import type {GlossaryInfo, Note, NoteSummary} from '../src/core/notes/types';
 import type {LookupResult} from '../src/core/lookup';
 import {__glossaryTesting__, GLOSSARY_ROW_LIMIT, seriesMessage} from '../src/ui/notes/GlossaryPanel';
@@ -440,6 +440,28 @@ describe('glossary panel', () => {
     expect(text(tree).match(/Couldn't export/g)).toHaveLength(1);
   });
 
+  it('exports one at a time, and says why an export failed', async () => {
+    const m = mocks();
+    const tree = await openGlossary(m);
+    let finish!: (o: ExportOutcome) => void;
+    m.exportGlossary.mockImplementationOnce(() => new Promise<ExportOutcome>(r => (finish = r)));
+    await press(tree, 'Export glossary');
+    expect(text(tree)).toContain('Exporting…');
+    await press(tree, 'Export glossary');
+    expect(m.exportGlossary).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ok: false, reason: 'noAccess'}));
+    expect(text(tree)).toContain("SnDict isn't allowed to save files.");
+
+    m.exportGlossary.mockResolvedValueOnce({
+      ok: false,
+      reason: 'failed',
+      saved: ['/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.md'],
+    });
+    await press(tree, 'Export glossary');
+    expect(m.exportGlossary).toHaveBeenCalledTimes(2);
+    expect(text(tree)).toContain('Only EXPORT/SnDict/Glossary - Wheel of Time.md was saved; the rest failed.');
+  });
+
   it('exports General from a book with no series, in the user\'s words', async () => {
     const m = mocks(data({}, {bookGlossary: {book: BOOK, assigned: true, series: null}}));
     const tree = await openGlossary(m);
@@ -662,6 +684,40 @@ describe('names you might want to note', () => {
     expect(scans[1].stop).toHaveBeenCalled();
     // A late report after closing changes nothing.
     await act(async () => scans[1].report(progress()));
+  });
+
+  it('says when the reader\'s page is unknown, and leaves out notes written with a curly apostrophe', async () => {
+    const {search, scans} = fakeSearch();
+    const muad = summary({id: 11, word: 'Muad\u2019Dib', glossaryId: 2});
+    const tree = await openGlossary(mocks(data({notes: [RAND, CAEMLYN, TEA, muad]})), search as unknown as BookSearch);
+    await press(tree, 'Names you might want to note');
+    await act(async () => scans[0].finish(progress({state: 'noPage', total: 0, names: []})));
+    expect(text(tree)).toContain("Couldn't tell which page you're on.");
+    await press(tree, 'Scan this book');
+    await act(async () => scans[1].finish(progress({names: [{name: "Muad'Dib", count: 4}, {name: 'Moiraine', count: 3}]})));
+    expect(text(tree)).toContain('Moiraine  ×3');
+    expect(text(tree)).not.toContain('Muad');
+  });
+
+  it('rescans once the reader has moved on, and opens on the list in another book', async () => {
+    const {search, scans} = fakeSearch();
+    const tree = await openGlossary(mocks(), search as unknown as BookSearch);
+    await press(tree, 'Names you might want to note');
+    await act(async () => scans[0].finish(progress()));
+    act(() => tree.unmount());
+
+    // Read on to page 81: the kept list (51 pages) is not shown again.
+    const later = await openGlossary(mocks(data({}, {place: {book: BOOK, page: 80, totalPages: 800, anchor: null}})), search as unknown as BookSearch);
+    expect(scans).toHaveLength(2);
+    expect(text(later)).toContain('Searching…');
+    act(() => later.unmount());
+
+    // Another book: its plain list, and no scan until asked.
+    const other = '/storage/emulated/0/Document/Dune.epub';
+    const t3 = await openGlossary(mocks(data({}, {place: {book: other, page: 5, totalPages: 300, anchor: null}})), search as unknown as BookSearch);
+    expect(scans).toHaveLength(2);
+    expect(rows(t3)).toEqual(['Caemlyn', 'Rand', 'tea']);
+    act(() => t3.unmount());
   });
 
   it('rescans when the kept list is another book\'s, or was stopped', async () => {

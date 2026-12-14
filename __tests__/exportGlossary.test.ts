@@ -81,12 +81,19 @@ const TEA = note({id: 10, word: 'tea'});
 describe('names and paths', () => {
   it('makes a file name a file system can hold', () => {
     expect(exportFileName('Wheel of Time', 'md')).toBe('Glossary - Wheel of Time.md');
-    expect(exportFileName('A/B: "C"? <D>|*\\', 'csv')).toBe('Glossary - AB C D.csv');
+    expect(exportFileName('A/B: "C"? <D>|*\\', 'csv')).toBe('Glossary - A_B_ _C__ _D____.csv');
+    // Two names that differ only there stay two files.
+    expect(exportFileName('Dune: Messiah', 'md')).not.toBe(exportFileName('Dune Messiah', 'md'));
     expect(exportFileName('  ..Dune\tChronicles..  ', 'md')).toBe('Glossary - Dune Chronicles.md');
     expect(exportFileName('Bad' + String.fromCharCode(0, 31, 127) + 'Name', 'md')).toBe('Glossary - BadName.md');
-    expect(exportFileName(' / . ', 'md')).toBe('Glossary - Untitled.md');
+    expect(exportFileName(' . .. ', 'md')).toBe('Glossary - Untitled.md');
+    expect(exportFileName(' / . ', 'md')).toBe('Glossary - _.md');
     const long = exportFileName('x'.repeat(200), 'md');
     expect(long).toBe(`Glossary - ${'x'.repeat(80)}.md`);
+    // At most 200 bytes of name: 3 a CJK character, 4 an emoji.
+    expect(exportFileName('\u6f22'.repeat(80), 'md')).toBe(`Glossary - ${'\u6f22'.repeat(66)}.md`);
+    expect(exportFileName('\u{1F600}'.repeat(80), 'md')).toBe(`Glossary - ${'\u{1F600}'.repeat(50)}.md`);
+    expect(exportFileName('\u00e9'.repeat(80), 'md')).toBe(`Glossary - ${'\u00e9'.repeat(80)}.md`);
   });
 
   it('describes where the files went from where storage begins', () => {

@@ -138,7 +138,10 @@ class SnDictImportModule(
   // Write a UTF-8 text file: the glossary export (ADR-0013), into shared
   // storage. The path resolves like copyResolved's and its folder is
   // created. The text goes to a temp file first and is renamed over the
-  // target, so a failed write never leaves half a file. Resolves true.
+  // target (rename(2) replaces it in one step), so a failed write never
+  // leaves half a file or loses the last one. Only where that rename is
+  // refused is the old file deleted first. The temp file never stays.
+  // Resolves true.
   @ReactMethod
   fun writeText(path: String, text: String, promise: Promise) {
     executor.execute {
@@ -146,14 +149,13 @@ class SnDictImportModule(
         val dest = resolve(path)
         dest.parentFile?.mkdirs()
         val tmp = java.io.File(dest.parentFile, dest.name + ".tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (dest.exists() && !dest.delete()) {
+        try {
+          tmp.writeText(text, Charsets.UTF_8)
+          if (!tmp.renameTo(dest) && !(dest.delete() && tmp.renameTo(dest))) {
+            throw java.io.IOException("cannot replace " + dest.name)
+          }
+        } finally {
           tmp.delete()
-          throw java.io.IOException("cannot replace " + dest.name)
-        }
-        if (!tmp.renameTo(dest)) {
-          tmp.delete()
-          throw java.io.IOException("cannot rename to " + dest.name)
         }
         promise.resolve(true)
       } catch (e: Exception) {

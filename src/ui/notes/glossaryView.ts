@@ -18,8 +18,9 @@ export type GlossaryViewState = {
   query: string;
   type: NoteCategory | null;
   sort: GlossarySort;
-  // Showing "Names you might want to note" (the open book only).
-  suggest: boolean;
+  // The book "Names you might want to note" was opened in: shown in that
+  // book only, so that another book opens on its list, not on a scan.
+  suggest: string | null;
 };
 
 export const DEFAULT_VIEW: GlossaryViewState = {
@@ -27,7 +28,7 @@ export const DEFAULT_VIEW: GlossaryViewState = {
   query: '',
   type: null,
   sort: 'az',
-  suggest: false,
+  suggest: null,
 };
 
 const byName = (a: NoteSummary, b: NoteSummary): number =>

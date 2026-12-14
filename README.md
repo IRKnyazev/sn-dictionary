@@ -71,7 +71,7 @@ Lookup is ready in well under a second after the plugin process spins up — the
 sqlite3 vocab.db "SELECT word, usage, book, timestamp FROM lookups ORDER BY timestamp"
 ```
 
-For tools made for Kindle's Vocabulary Builder (flashcard importers, Anki add-ons), Settings → **Lookup history** → **Make a Kindle copy** writes `EXPORT/SnDict/Kindle/vocab.db` with Kindle's own tables (`WORDS`, `LOOKUPS`, `BOOK_INFO`, `DICT_INFO`), rebuilt from the history each time. See the [ADR-0011 addendum](docs/adr/0011-lookup-history-vocab-db.md#addendum-2026-12-14-a-kindle-format-copy).
+For tools made for Kindle's Vocabulary Builder (flashcard importers, Anki add-ons), Settings → **Lookup history** → **Make a Kindle copy** writes `EXPORT/SnDict/Kindle/vocab.db` with Kindle's own tables (`WORDS`, `LOOKUPS`, `BOOK_INFO`, `DICT_INFO`), rebuilt from the history each time. Every word is marked English (`en`), as the history keeps no language. See the [ADR-0011 addendum](docs/adr/0011-lookup-history-vocab-db.md#addendum-2026-12-14-a-kindle-format-copy).
 
 ## Reading companion
 

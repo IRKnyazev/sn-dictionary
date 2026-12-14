@@ -102,9 +102,11 @@ export type GlossaryData = {
   notes: NoteSummary[];
 };
 
+// noAccess: shared storage isn't allowed. `saved`: the files written
+// before the failure, now newer than the rest.
 export type ExportOutcome =
   | {ok: true; paths: string[]}
-  | {ok: false; reason: 'unavailable' | 'failed'};
+  | {ok: false; reason: 'unavailable' | 'noAccess' | 'failed'; saved?: string[]};
 
 export type NoteActions = {
   notesContext(): Promise<NotesContext>;
@@ -150,6 +152,9 @@ export type NoteActionDeps = {
   // shared storage isn't allowed. Absent: no export.
   exportFile?: (name: string, text: string) => Promise<string | null>;
 };
+
+// The stored name of General (notesSchema), for its export's file name.
+const GENERAL_FILE_TITLE = 'General';
 
 // How far either side of the scaled page to look for the anchor
 // sentence after an EPUB reflow.
@@ -323,24 +328,29 @@ export const createNoteActions = (deps: NoteActionDeps): NoteActions => {
     if (d === null || write === undefined) {
       return {ok: false, reason: 'unavailable'};
     }
+    const paths: string[] = [];
+    const failed = (reason: 'noAccess' | 'failed'): ExportOutcome =>
+      paths.length > 0 ? {ok: false, reason, saved: paths} : {ok: false, reason};
     try {
       const notes = await getNotes(d, (await listNotes(d, [id])).map(n => n.id));
+      // General's file is named in English, as it is stored: its label in
+      // the user's language could be a series' name too.
+      const fileTitle = id === GENERAL_GLOSSARY_ID ? GENERAL_FILE_TITLE : labels.title;
       const files: [string, string][] = [
-        [exportFileName(labels.title, 'md'), glossaryMarkdown(notes, labels)],
-        [exportFileName(labels.title, 'csv'), glossaryCsv(notes, labels.title)],
+        [exportFileName(fileTitle, 'md'), glossaryMarkdown(notes, labels)],
+        [exportFileName(fileTitle, 'csv'), glossaryCsv(notes, labels.title)],
       ];
-      const paths: string[] = [];
       for (const [name, text] of files) {
         const path = await write(name, text);
         if (path === null) {
-          return {ok: false, reason: 'failed'};
+          return failed('noAccess');
         }
         paths.push(path);
       }
       return {ok: true, paths};
     } catch (e) {
       deps.logger.warn(`[notes] export failed: ${String((e as Error | null)?.message ?? e)}`);
-      return {ok: false, reason: 'failed'};
+      return failed('failed');
     }
   };
 
