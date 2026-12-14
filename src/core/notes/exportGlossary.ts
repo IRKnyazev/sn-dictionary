@@ -12,7 +12,11 @@ import {NOTE_CATEGORIES, type Note, type NoteCategory, type NoteEvent} from './t
 export type ExportLabels = {
   // The glossary's name as shown (General is localized).
   title: string;
+  // A name per type key; a key without one shows as itself.
   categories: Record<NoteCategory, string>;
+  // The reader's type order for the headings; types used by notes but
+  // not listed follow A–Z. Defaults to the built-in order.
+  typeOrder?: readonly NoteCategory[];
   // Heading for notes without a type.
   uncategorized: string;
   nicknames: string;
@@ -183,8 +187,15 @@ export const glossaryMarkdown = (notes: readonly Note[], labels: ExportLabels): 
     return out.join('\n\n') + '\n';
   }
   const withBook = linesFromManyBooks(notes);
+  const label = (key: NoteCategory): string => labels.categories[key] ?? key;
+  const listed = [...(labels.typeOrder ?? NOTE_CATEGORIES)];
+  const others = [
+    ...new Set(
+      notes.map(n => n.category).filter((c): c is NoteCategory => c !== null && !listed.includes(c)),
+    ),
+  ].sort((a, b) => label(a).localeCompare(label(b)));
   const groups: [string, Note[]][] = [
-    ...NOTE_CATEGORIES.map(c => [labels.categories[c], notes.filter(n => n.category === c)] as [string, Note[]]),
+    ...[...listed, ...others].map(c => [label(c), notes.filter(n => n.category === c)] as [string, Note[]]),
     [labels.uncategorized, notes.filter(n => n.category === null)],
   ];
   for (const [heading, members] of groups) {

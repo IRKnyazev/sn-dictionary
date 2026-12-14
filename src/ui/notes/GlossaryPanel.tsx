@@ -23,6 +23,8 @@ import {
   type NoteSummary,
 } from '../../core/notes/types';
 import {describeExport, type ExportLabels} from '../../core/notes/exportGlossary';
+import {DEFAULT_NOTE_TYPES, shownTypes, type NoteType} from '../../core/notes/noteTypes';
+import {labelOfType, useNoteTypes} from './noteTypesStore';
 import {popupStyles as styles} from '../popupStyles';
 import {noteStyles as ns} from './noteStyles';
 import {Chip} from './NoteForm';
@@ -68,12 +70,12 @@ export const seriesMessage = (outcome: NoteOutcome | null): string | null => {
 };
 
 // The words of an exported glossary, in the user's language.
-export const exportLabels = (title: string): ExportLabels => ({
+export const exportLabels = (title: string, types: readonly NoteType[] = DEFAULT_NOTE_TYPES): ExportLabels => ({
   title,
-  categories: Object.fromEntries(NOTE_CATEGORIES.map(c => [c, t(`notes.cat.${c}`)])) as Record<
-    NoteCategory,
-    string
-  >,
+  categories: Object.fromEntries(
+    [...new Set([...NOTE_CATEGORIES, ...types.map(type => type.key)])].map(key => [key, labelOfType(key, types)]),
+  ),
+  typeOrder: types.map(type => type.key),
   uncategorized: t('notes.notes'),
   nicknames: t('notes.nicknames'),
   page: n => tf('notes.page', {n}),
@@ -125,6 +127,16 @@ export default function GlossaryPanel(props: {
   const [newSeriesName, setNewSeriesName] = useState('');
   const [renaming, setRenaming] = useState<{id: number; name: string} | null>(null);
   const [message, setMessage] = useState<{at: string; text: string} | null>(null);
+  // The reader's types: the shown ones, then any hidden or unlisted type
+  // a note in view still has (so a filter never strands a note).
+  const types = useNoteTypes(true);
+  const typeChips: NoteCategory[] = [
+    ...new Set([
+      ...shownTypes(types).map(type => type.key),
+      ...(data?.notes ?? []).map(n => n.category).filter((c): c is NoteCategory => c !== null),
+      ...(view.type !== null ? [view.type] : []),
+    ]),
+  ];
 
   const setView = (change: Partial<GlossaryViewState>): void => {
     const next = {...view, ...change};
@@ -213,7 +225,7 @@ export default function GlossaryPanel(props: {
     setExporting(true);
     setMessage({at, text: t('notes.exporting')});
     (notes as NonNullable<typeof notes>)
-      .exportGlossary(g.id, exportLabels(glossaryLabel(g)))
+      .exportGlossary(g.id, exportLabels(glossaryLabel(g), types))
       .then(exportMessage, () => t('notes.exportFailed'))
       .then(text => {
         setMessage({at, text});
@@ -223,7 +235,7 @@ export default function GlossaryPanel(props: {
 
   const renderRow = (n: NoteSummary): React.JSX.Element => {
     const meta = [
-      n.category !== null ? t(`notes.cat.${n.category}`) : null,
+      n.category !== null ? labelOfType(n.category, types) : null,
       n.firstPage !== null && view.scope === 'book' ? tf('notes.page', {n: n.firstPage + 1}) : null,
     ].filter((x): x is string => x !== null);
     return (
@@ -460,8 +472,8 @@ export default function GlossaryPanel(props: {
         <Text style={styles.addFieldLabel}>{t('notes.type')}</Text>
         <View style={ns.chipRow}>
           <Chip label={t('notes.allTypes')} active={view.type === null} onPress={() => setView({type: null})} />
-          {NOTE_CATEGORIES.map(c => (
-            <Chip key={c} label={t(`notes.cat.${c}`)} active={view.type === c} onPress={() => setView({type: c})} />
+          {typeChips.map(c => (
+            <Chip key={c} label={labelOfType(c, types)} active={view.type === c} onPress={() => setView({type: c})} />
           ))}
         </View>
         <View style={ns.chipRow}>

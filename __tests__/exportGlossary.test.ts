@@ -186,6 +186,26 @@ describe('Markdown', () => {
     expect(md.indexOf('### mat')).toBeLessThan(md.indexOf('### Mat'));
   });
 
+  it('follows the reader type order, then types left out of it by name, then notes with none', () => {
+    const notes = [
+      note({id: 1, word: 'Rocinante', category: 't1'}),
+      note({id: 2, word: 'Ceres', category: 'place'}),
+      note({id: 3, word: 'OPA', category: 't3'}),
+      note({id: 4, word: 'Protomolecule', category: 'zz'}),
+      note({id: 5, word: 'Holden', category: 'character'}),
+      note({id: 6, word: 'Spin', category: null}),
+    ];
+    const labels: ExportLabels = {
+      ...LABELS,
+      categories: {...LABELS.categories, t1: 'Ships', t3: 'Factions'},
+      typeOrder: ['place', 't1', 'character'],
+    };
+    const headings = glossaryMarkdown(notes, labels)
+      .split('\n')
+      .filter(line => line.startsWith('## '));
+    expect(headings).toEqual(['## Places', '## Ships', '## Characters', '## Factions', '## zz', '## Notes']);
+  });
+
   it('says when the glossary is empty', () => {
     expect(glossaryMarkdown([], LABELS)).toBe('# Wheel of Time\n\n*No notes yet.*\n');
   });

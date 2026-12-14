@@ -116,6 +116,16 @@ describe('notesContext', () => {
     expect(ctx.spoilerShield).toBe(true);
   });
 
+  it('reads the note types (defaults when unset) and stores a new list', async () => {
+    const h = await harness();
+    const actions = createNoteActions(h.deps);
+    expect((await actions.noteTypes!()).map(type => type.key)).toEqual([
+      'character', 'place', 'group', 'item', 'event', 'theme', 'term', 'magic',
+    ]);
+    await actions.setNoteTypes!([{key: 'place', label: 'Realm'}, {key: 't1', label: 'Ship', hidden: true}]);
+    expect(await actions.noteTypes!()).toEqual([{key: 'place', label: 'Realm'}, {key: 't1', label: 'Ship', hidden: true}]);
+  });
+
   it('is unavailable when notes are not ready or user.db is gone', async () => {
     const h = await harness({ready: false});
     const actions = createNoteActions(h.deps);

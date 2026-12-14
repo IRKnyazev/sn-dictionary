@@ -6,6 +6,7 @@ import {folderLabel, nextWordForms, type WordForms} from '../core/dict/dictProfi
 import {exportRootParent} from '../core/dict/sqlite/exportDbs';
 import ExportSection from './ExportSection';
 import HistorySection from './HistorySection';
+import NoteTypesSection from './notes/NoteTypesSection';
 import {popupStyles as styles} from './popupStyles';
 import {t, tf} from '../i18n/i18n';
 
@@ -562,6 +563,7 @@ export default function SettingsPanel(props: {
                 <Text style={styles.settingsToggleHint}>{t('notes.spoilerShieldHint')}</Text>
               </View>
             </Pressable>
+            <NoteTypesSection />
           </>
         ) : null}
 

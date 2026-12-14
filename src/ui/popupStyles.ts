@@ -517,6 +517,15 @@ export const popupStyles = StyleSheet.create({
   settingsScopeLabelOn: {
     color: '#FFFFFF',
   },
+  // Note types: the rename / new-type field shares a row with buttons.
+  typeRenameInput: {
+    flex: 1,
+    marginRight: 8,
+  },
+  typeHiddenLabel: {
+    marginRight: 8,
+    alignSelf: 'center',
+  },
   // A bordered text button on its own line inside a section.
   settingsInlineButton: {
     alignSelf: 'flex-start',

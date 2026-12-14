@@ -39,6 +39,8 @@ import type {LookupResult} from '../src/core/lookup';
 import {__glossaryTesting__, GLOSSARY_ROW_LIMIT, seriesMessage} from '../src/ui/notes/GlossaryPanel';
 import {DEFAULT_VIEW, filterNotes, groupByGlossary} from '../src/ui/notes/glossaryView';
 import {__suggestTesting__} from '../src/ui/notes/NameSuggestions';
+import {__resetNoteTypesForTests} from '../src/ui/notes/noteTypesStore';
+import {exportLabels} from '../src/ui/notes/GlossaryPanel';
 import type {BookSearch, NameProgress} from '../src/core/notes/bookSearch';
 
 const BOOK = '/Document/WoT/Eye.epub';
@@ -215,6 +217,7 @@ beforeEach(() => {
   __testing__.reset();
   __glossaryTesting__.reset();
   __suggestTesting__.reset();
+  __resetNoteTypesForTests();
 });
 
 describe('glossary view helpers', () => {
@@ -474,6 +477,29 @@ describe('glossary panel', () => {
     expect(labels.nicknames).toBe('Nicknames');
     expect(labels.page(12)).toBe('p. 12');
     expect(labels.empty).toBe('No notes yet.');
+  });
+
+  it('uses the reader note types: their names, their order, hidden types still in use', async () => {
+    const m = mocks(data({notes: [{...RAND, category: 't1'}, CAEMLYN, TEA]}));
+    m.noteTypes = jest.fn(async () => [
+      {key: 'place', label: 'Realm'},
+      {key: 't1', label: 'Hero', hidden: true},
+      {key: 't2', label: 'Ship'},
+    ]);
+    const tree = await openGlossary(m);
+    expect(text(tree)).toContain('Hero · p. 41');
+    // Shown types, then a hidden one a note still has; no built-ins left out.
+    expect(byLabel(tree, 'Realm')).toHaveLength(1);
+    expect(byLabel(tree, 'Ship')).toHaveLength(1);
+    expect(byLabel(tree, 'Hero')).toHaveLength(1);
+    expect(byLabel(tree, 'Character')).toHaveLength(0);
+    await press(tree, 'Hero');
+    expect(rows(tree)).toEqual(['Rand']);
+    await press(tree, 'Export glossary');
+    const labels = m.exportGlossary.mock.calls[0][1];
+    expect(labels.typeOrder).toEqual(['place', 't1', 't2']);
+    expect(labels.categories).toEqual(expect.objectContaining({place: 'Realm', t1: 'Hero', character: 'Character'}));
+    expect(exportLabels('x').typeOrder).toEqual(['character', 'place', 'group', 'item', 'event', 'theme', 'term', 'magic']);
   });
 
   it('a book with no series starts the chooser on "No series"', async () => {

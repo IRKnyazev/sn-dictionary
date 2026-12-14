@@ -3,20 +3,36 @@
 // was written and changed. Notes live in glossaries: General (shown in
 // every book) and one per series (shown only in that series' books).
 
-// What kind of thing a note is about. Optional on every note; the
-// glossary browser filters by it.
+// What kind of thing a note is about (its "type"). Optional on every
+// note; the glossary browser filters by it. A key: one of the built-in
+// ones below, or a type the reader added ("t1", "t2", …). Which types are
+// offered, in what order and under what names is the reader's choice
+// (noteTypes.ts); a note keeps its key whatever happens to the list.
+export type NoteCategory = string;
+
+// The built-in keys, labelled by the UI's notes.cat.* strings. "magic"
+// is kept for notes made when it was a default; it starts hidden.
 export const NOTE_CATEGORIES = [
   'character',
   'place',
-  'magic',
   'group',
   'item',
+  'event',
+  'theme',
   'term',
+  'magic',
 ] as const;
-export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
+export type BuiltInNoteCategory = (typeof NOTE_CATEGORIES)[number];
+
+export const isBuiltInCategory = (v: string): v is BuiltInNoteCategory =>
+  (NOTE_CATEGORIES as readonly string[]).includes(v);
+
+// A well-formed type key: lower-case letters and digits, starting with a
+// letter.
+const CATEGORY_KEY = /^[a-z][a-z0-9]{0,31}$/;
 
 export const isNoteCategory = (v: unknown): v is NoteCategory =>
-  typeof v === 'string' && (NOTE_CATEGORIES as readonly string[]).includes(v);
+  typeof v === 'string' && CATEGORY_KEY.test(v);
 
 // The General glossary's id. Seeded by the migration, never deleted or
 // renamed; its display name is localized by the UI.

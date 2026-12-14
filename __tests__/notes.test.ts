@@ -469,13 +469,21 @@ describe('updateNote', () => {
     await expect(updateNote(full, id, {word: 'Gareth'})).rejects.toThrow('disk full');
   });
 
-  it('a stored type the app does not know reads as none', async () => {
+  it('a stored type that is not a type key reads as none', async () => {
     const db = await notesDb();
     const id = ok(await createNote(db, {word: 'Ba\'alzamon', glossaryId: 1}));
-    await db.run("UPDATE entries SET category = 'villain' WHERE rowid = ?", [id]);
+    await db.run("UPDATE entries SET category = 'Villain!' WHERE rowid = ?", [id]);
     expect((await getNote(db, id))?.category).toBeNull();
     ok(await updateNote(db, id, {definition: 'x'}));
     expect((await getNote(db, id))?.category).toBeNull();
+  });
+
+  it('keeps a type the reader added (any key-shaped type)', async () => {
+    const db = await notesDb();
+    const id = ok(await createNote(db, {word: 'Ba\'alzamon', glossaryId: 1, category: 't1'}));
+    expect((await getNote(db, id))?.category).toBe('t1');
+    await db.run("UPDATE entries SET category = 'villain' WHERE rowid = ?", [id]);
+    expect((await getNote(db, id))?.category).toBe('villain');
   });
 });
 
@@ -584,7 +592,7 @@ describe('reads', () => {
     const noBook = await listNotes(db, [1, g.glossary.id]);
     expect(noBook).toHaveLength(3);
     expect(noBook.every(r => r.firstPage === null)).toBe(true);
-    await db.run("UPDATE entries SET category = 'nope' WHERE rowid = ?", [tar]);
+    await db.run("UPDATE entries SET category = 'no pe' WHERE rowid = ?", [tar]);
     expect((await listNotes(db, [g.glossary.id])).find(r => r.id === tar)?.category).toBeNull();
   });
 });

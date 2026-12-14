@@ -13,6 +13,7 @@ import {popupStyles as styles, scaled} from '../popupStyles';
 import {noteStyles as ns} from './noteStyles';
 import {eventText, pageLabel, splitTrail} from './trail';
 import {t, tf} from '../../i18n/i18n';
+import {labelOfType, useNoteTypes} from './noteTypesStore';
 
 export type NoteCardProps = {
   note: Note;
@@ -60,6 +61,7 @@ export const NoteCard = ({
   onFind,
 }: NoteCardProps): React.JSX.Element => {
   const [revealed, setRevealed] = useState(false);
+  const types = useNoteTypes();
   const editable = ctx !== null && ctx.available;
   const trail =
     ctx === null ? null : splitTrail(note.events, ctx.place, ctx.spoilerShield && !revealed);
@@ -100,7 +102,7 @@ export const NoteCard = ({
       <View style={ns.headerRow}>
         <Text style={styles.sourceBadge}>{glossaryLabel(note.glossary)}</Text>
         {note.category !== null ? (
-          <Text style={ns.categoryChip}>{t(`notes.cat.${note.category}`)}</Text>
+          <Text style={ns.categoryChip}>{labelOfType(note.category, types)}</Text>
         ) : null}
       </View>
       {showWord ? <Text style={scaled(ns.word, fontScale)}>{note.word}</Text> : null}

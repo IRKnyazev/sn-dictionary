@@ -5,7 +5,9 @@
 import React, {useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import type {NoteDraft, NoteOutcome, NotesContext} from '../../core/notes/noteActions';
-import {NOTE_CATEGORIES, type Note, type NoteCategory} from '../../core/notes/types';
+import type {Note, NoteCategory} from '../../core/notes/types';
+import {shownTypes} from '../../core/notes/noteTypes';
+import {labelOfType, useNoteTypes} from './noteTypesStore';
 import {popupStyles as styles} from '../popupStyles';
 import {noteStyles as ns} from './noteStyles';
 import {NEW_SERIES_KEY, seriesChoices} from './seriesChoices';
@@ -83,6 +85,15 @@ export const NoteForm = ({
   const [seriesName, setSeriesName] = useState(plan.newName);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The reader's shown types, and the note's own type even when hidden,
+  // so editing a note never drops its type.
+  const types = useNoteTypes(true);
+  const typeChips: NoteCategory[] = [
+    ...new Set([
+      ...shownTypes(types).map(type => type.key),
+      ...(note?.category != null ? [note.category] : []),
+    ]),
+  ];
 
   const save = (): void => {
     if (saving) {
@@ -146,8 +157,8 @@ export const NoteForm = ({
       <Text style={styles.addFieldLabel}>{t('notes.type')}</Text>
       <View style={ns.chipRow}>
         <Chip label={t('notes.typeNone')} active={category === null} onPress={() => setCategory(null)} />
-        {NOTE_CATEGORIES.map(c => (
-          <Chip key={c} label={t(`notes.cat.${c}`)} active={category === c} onPress={() => setCategory(c)} />
+        {typeChips.map(c => (
+          <Chip key={c} label={labelOfType(c, types)} active={category === c} onPress={() => setCategory(c)} />
         ))}
       </View>
       <Text style={styles.addFieldLabel}>{t('notes.summary')}</Text>

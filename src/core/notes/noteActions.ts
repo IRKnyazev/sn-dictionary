@@ -31,6 +31,7 @@ import {normalizeKey} from '../dict/normalizeKey';
 import type {LookupResult} from '../lookup';
 import {getAppSetting, setAppSetting} from '../dict/sqlite/settings';
 import {callWithDeadline} from '../../sdk/withDeadline';
+import {NOTE_TYPES_KEY, parseNoteTypes, serializeNoteTypes, type NoteType} from './noteTypes';
 import {readPlace, scaledPage, type PlaceDeps} from './readingPlace';
 import {
   exportFileName,
@@ -116,6 +117,10 @@ export type NoteActions = {
   confirmDeleteNote(word: string): Promise<boolean>;
   deleteNote(id: number): Promise<NoteOutcome>;
   setSpoilerShield(on: boolean): Promise<void>;
+  // The reader's note types (noteTypes.ts): read (defaults when unset)
+  // and replace. Optional so older fakes and hosts still fit.
+  noteTypes?(): Promise<NoteType[]>;
+  setNoteTypes?(types: NoteType[]): Promise<void>;
   // Close the popup and go to the page; false when the SDK refused.
   jumpTo(target: JumpTarget): Promise<boolean>;
   // The glossary browser (ADR-0013).
@@ -405,6 +410,10 @@ export const createNoteActions = (deps: NoteActionDeps): NoteActions => {
     deleteNote: id => lineOutcome(x => deleteNote(x, id)),
     setSpoilerShield: async on => {
       await setAppSetting(db(), SPOILER_SHIELD_KEY, on ? '1' : '0', deps.logger);
+    },
+    noteTypes: async () => parseNoteTypes(await getAppSetting(db(), NOTE_TYPES_KEY)),
+    setNoteTypes: async types => {
+      await setAppSetting(db(), NOTE_TYPES_KEY, serializeNoteTypes(types), deps.logger);
     },
     jumpTo,
     glossary,

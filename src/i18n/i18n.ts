@@ -110,6 +110,8 @@ export type StringId =
   | 'notes.cat.group'
   | 'notes.cat.item'
   | 'notes.cat.term'
+  | 'notes.cat.event'
+  | 'notes.cat.theme'
   | 'notes.saveIn'
   | 'notes.general'
   | 'notes.generalHint'
@@ -136,6 +138,14 @@ export type StringId =
   | 'notes.notes'
   | 'notes.spoilerShield'
   | 'notes.spoilerShieldHint'
+  | 'notes.types'
+  | 'notes.typesHint'
+  | 'notes.typeRename'
+  | 'notes.typeHide'
+  | 'notes.typesHidden'
+  | 'notes.typeNew'
+  | 'notes.typeAdd'
+  | 'notes.typesReset'
   | 'notes.findInBook'
   | 'notes.searching'
   | 'notes.found'
@@ -286,6 +296,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': 'Group',
     'notes.cat.item': 'Item',
     'notes.cat.term': 'Term',
+    'notes.cat.event': 'Event',
+    'notes.cat.theme': 'Theme',
     'notes.saveIn': 'Save in',
     'notes.general': 'General',
     'notes.generalHint': 'every book',
@@ -312,6 +324,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': 'Notes',
     'notes.spoilerShield': 'Hide lines from later pages',
     'notes.spoilerShieldHint': 'Lines you wrote further on in this book stay hidden until you tap Show.',
+    'notes.types': 'Note types',
+    'notes.typesHint': 'The types offered when you write a note. Rename, reorder or hide them, or add your own. A hidden type stays on the notes that have it.',
+    'notes.typeRename': 'Rename',
+    'notes.typeHide': 'Hide',
+    'notes.typesHidden': 'Hidden:',
+    'notes.typeNew': 'New type',
+    'notes.typeAdd': 'Add',
+    'notes.typesReset': 'Default types',
     'notes.findInBook': 'Find in book',
     'notes.searching': 'Searching… p. {page} of {total}',
     'notes.found': '{n} found',
@@ -453,6 +473,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': '组织',
     'notes.cat.item': '物品',
     'notes.cat.term': '术语',
+    'notes.cat.event': '事件',
+    'notes.cat.theme': '主题',
     'notes.saveIn': '保存到',
     'notes.general': '通用',
     'notes.generalHint': '所有书',
@@ -479,6 +501,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': '笔记',
     'notes.spoilerShield': '隐藏后面页面的记录',
     'notes.spoilerShieldHint': '在本书更后面写的记录会被隐藏，点“显示”可查看。',
+    'notes.types': '笔记类型',
+    'notes.typesHint': '写笔记时可选的类型。可以重命名、排序、隐藏，或添加自己的类型。隐藏的类型仍保留在已有的笔记上。',
+    'notes.typeRename': '重命名',
+    'notes.typeHide': '隐藏',
+    'notes.typesHidden': '已隐藏：',
+    'notes.typeNew': '新类型',
+    'notes.typeAdd': '添加',
+    'notes.typesReset': '默认类型',
     'notes.findInBook': '在书中查找',
     'notes.searching': '正在搜索…第{page}/{total}页',
     'notes.found': '找到 {n} 处',
@@ -620,6 +650,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': '組織',
     'notes.cat.item': '物品',
     'notes.cat.term': '術語',
+    'notes.cat.event': '事件',
+    'notes.cat.theme': '主題',
     'notes.saveIn': '儲存到',
     'notes.general': '通用',
     'notes.generalHint': '所有書籍',
@@ -646,6 +678,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': '筆記',
     'notes.spoilerShield': '隱藏後面頁面的記錄',
     'notes.spoilerShieldHint': '在本書更後面寫的記錄會被隱藏，點「顯示」可查看。',
+    'notes.types': '筆記類型',
+    'notes.typesHint': '寫筆記時可選的類型。可以重新命名、排序、隱藏，或新增自己的類型。隱藏的類型仍保留在已有的筆記上。',
+    'notes.typeRename': '重新命名',
+    'notes.typeHide': '隱藏',
+    'notes.typesHidden': '已隱藏：',
+    'notes.typeNew': '新類型',
+    'notes.typeAdd': '新增',
+    'notes.typesReset': '預設類型',
     'notes.findInBook': '在書中尋找',
     'notes.searching': '搜尋中…第{page}/{total}頁',
     'notes.found': '找到 {n} 處',
@@ -790,6 +830,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': '組織',
     'notes.cat.item': 'アイテム',
     'notes.cat.term': '用語',
+    'notes.cat.event': '出来事',
+    'notes.cat.theme': 'テーマ',
     'notes.saveIn': '保存先',
     'notes.general': '共通',
     'notes.generalHint': 'すべての本',
@@ -816,6 +858,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': 'メモ',
     'notes.spoilerShield': '後のページの記録を隠す',
     'notes.spoilerShieldHint': 'この本の先のページで書いた記録は「表示」をタップするまで隠れます。',
+    'notes.types': 'ノートの種類',
+    'notes.typesHint': 'ノートを書くときに選べる種類です。名前の変更、並べ替え、非表示、独自の種類の追加ができます。非表示にした種類も、その種類のノートには残ります。',
+    'notes.typeRename': '名前を変更',
+    'notes.typeHide': '非表示',
+    'notes.typesHidden': '非表示：',
+    'notes.typeNew': '新しい種類',
+    'notes.typeAdd': '追加',
+    'notes.typesReset': '既定の種類',
     'notes.findInBook': '本の中を検索',
     'notes.searching': '検索中… {page}/{total}ページ',
     'notes.found': '{n}件',
@@ -960,6 +1010,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': 'กลุ่ม',
     'notes.cat.item': 'สิ่งของ',
     'notes.cat.term': 'คำศัพท์',
+    'notes.cat.event': 'เหตุการณ์',
+    'notes.cat.theme': 'ธีม',
     'notes.saveIn': 'บันทึกใน',
     'notes.general': 'ทั่วไป',
     'notes.generalHint': 'ทุกเล่ม',
@@ -986,6 +1038,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': 'บันทึก',
     'notes.spoilerShield': 'ซ่อนบรรทัดจากหน้าถัดไป',
     'notes.spoilerShieldHint': 'บรรทัดที่เขียนไว้ในหน้าถัดไปของเล่มนี้จะซ่อนไว้จนกว่าจะแตะ แสดง',
+    'notes.types': 'ประเภทบันทึก',
+    'notes.typesHint': 'ประเภทที่เลือกได้เมื่อเขียนบันทึก เปลี่ยนชื่อ เรียงลำดับ ซ่อน หรือเพิ่มประเภทของคุณเองได้ ประเภทที่ซ่อนยังคงอยู่ในบันทึกที่มีประเภทนั้น',
+    'notes.typeRename': 'เปลี่ยนชื่อ',
+    'notes.typeHide': 'ซ่อน',
+    'notes.typesHidden': 'ที่ซ่อนไว้:',
+    'notes.typeNew': 'ประเภทใหม่',
+    'notes.typeAdd': 'เพิ่ม',
+    'notes.typesReset': 'ประเภทเริ่มต้น',
     'notes.findInBook': 'ค้นหาในหนังสือ',
     'notes.searching': 'กำลังค้นหา… หน้า {page}/{total}',
     'notes.found': 'พบ {n} แห่ง',
@@ -1133,6 +1193,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': 'Groep',
     'notes.cat.item': 'Voorwerp',
     'notes.cat.term': 'Begrip',
+    'notes.cat.event': 'Gebeurtenis',
+    'notes.cat.theme': 'Thema',
     'notes.saveIn': 'Opslaan in',
     'notes.general': 'Algemeen',
     'notes.generalHint': 'elk boek',
@@ -1159,6 +1221,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': 'Notities',
     'notes.spoilerShield': "Regels van latere pagina's verbergen",
     'notes.spoilerShieldHint': 'Regels die je verderop in dit boek schreef, blijven verborgen tot je op Tonen tikt.',
+    'notes.types': 'Notitietypen',
+    'notes.typesHint': 'De typen die je kunt kiezen bij een notitie. Hernoem, verplaats of verberg ze, of voeg je eigen typen toe. Een verborgen type blijft staan bij de notities die het hebben.',
+    'notes.typeRename': 'Hernoemen',
+    'notes.typeHide': 'Verbergen',
+    'notes.typesHidden': 'Verborgen:',
+    'notes.typeNew': 'Nieuw type',
+    'notes.typeAdd': 'Toevoegen',
+    'notes.typesReset': 'Standaardtypen',
     'notes.findInBook': 'Zoeken in boek',
     'notes.searching': 'Zoeken… p. {page} van {total}',
     'notes.found': '{n} gevonden',
@@ -1306,6 +1376,8 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.cat.group': 'Gruppe',
     'notes.cat.item': 'Gegenstand',
     'notes.cat.term': 'Begriff',
+    'notes.cat.event': 'Ereignis',
+    'notes.cat.theme': 'Thema',
     'notes.saveIn': 'Speichern in',
     'notes.general': 'Allgemein',
     'notes.generalHint': 'jedes Buch',
@@ -1332,6 +1404,14 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.notes': 'Notizen',
     'notes.spoilerShield': 'Zeilen von späteren Seiten ausblenden',
     'notes.spoilerShieldHint': 'Zeilen, die du weiter hinten in diesem Buch geschrieben hast, bleiben verborgen, bis du auf Anzeigen tippst.',
+    'notes.types': 'Notiztypen',
+    'notes.typesHint': 'Die Typen, die beim Schreiben einer Notiz zur Auswahl stehen. Umbenennen, umsortieren, ausblenden oder eigene hinzufügen. Ein ausgeblendeter Typ bleibt bei den Notizen, die ihn haben.',
+    'notes.typeRename': 'Umbenennen',
+    'notes.typeHide': 'Ausblenden',
+    'notes.typesHidden': 'Ausgeblendet:',
+    'notes.typeNew': 'Neuer Typ',
+    'notes.typeAdd': 'Hinzufügen',
+    'notes.typesReset': 'Standardtypen',
     'notes.findInBook': 'Im Buch suchen',
     'notes.searching': 'Suche … S. {page} von {total}',
     'notes.found': '{n} gefunden',
