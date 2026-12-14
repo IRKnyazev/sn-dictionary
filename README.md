@@ -6,6 +6,14 @@
 
 A Supernote plugin that adds offline English-word lookup to handwritten notes and PDFs. Lasso a word in your notes (handwritten or recognised) or select text in the PDF reader, tap **Lookup**, and the plugin shows the WordNet definition — multiple senses, part-of-speech, synonyms, and example sentences — in a centred popup. Everything runs on-device; no companion app, no cloud, no network calls at lookup time.
 
+> **This fork** ([IRKnyazev/sn-dictionary](https://github.com/IRKnyazev/sn-dictionary), branch `feat/reading-companion`) adds:
+> - a **reading companion** for fiction: notes on characters, places and anything else, under note types you choose, plus a glossary for each series;
+> - **word forms per dictionary**, so English rules reach only English dictionaries and Portuguese ones get Portuguese rules;
+> - a **dictionary list per folder of books**;
+> - **Did you mean** for misspelled or OCR-garbled words.
+>
+> The **[fork guide](docs/FORK-GUIDE.md)** explains how to build, install, set up and use it.
+
 ## Features
 
 - **Two entry gestures, one popup.** Lasso handwritten or already-recognised text on a note page → tap **Lookup** in the lasso toolbar; or select text in the PDF reader → tap **Lookup** in the selection toolbar. Both flows feed the same on-device dictionary and render in the same structured popup.
@@ -14,8 +22,17 @@ A Supernote plugin that adds offline English-word lookup to handwritten notes an
 - **Structured popup.** Each WordNet sense renders as its own block: a part-of-speech badge (*noun* / *verb* / *adjective* / *adverb*), a numbered sense, the definition, italicised example sentences in curly quotes, and a `Synonyms:` line. Senses are visually separated so multi-sense entries (e.g. "AI" — Army Intelligence vs. artificial intelligence vs. three-toed sloth vs. artificial insemination) are scannable at a glance.
 - **Bilingual UI chrome.** The plugin name on the plugin manager card, the **Lookup** toolbar label, and every popup label (`Synonyms:`, `OCR:`, `No definition found for…`, `Close`) localise into Simplified Chinese, Traditional Chinese, Japanese, Thai, Dutch, and German based on the device's system locale. The dictionary content stays English; the surrounding chrome doesn't.
 - **Case- and whitespace-insensitive.** "Anatomy", "anatomy", and "  ANATOMY  " all hit the same entry.
-- **Forgiving selections.** If the exact selection finds nothing, the lookup retries without the punctuation around it (`dog,` `"Aragorn"`), soft or line-break hyphens, or a possessive (`Rand's` → `Rand`), then, for English words, the plural/past-tense/comparative base (`dogs` → `dog`, `ran` → `run`, `happiest` → `happy`). The exact word always wins when a dictionary has it. See [ADR-0012](docs/adr/0012-lookup-fallback-variants.md).
-- **Your own notes on characters, places and spells.** Add a note to any looked-up word, even one the dictionary knows ("Light", "Will"): a summary, nicknames, a type, and page-stamped lines that remember where you wrote them. Edit, rename and delete them; find every mention in the book; browse them all in the glossary. Each series of books gets its own glossary, so names never mix across series. See [Reading companion](#reading-companion).
+- **Forgiving selections.** If the exact selection finds nothing, the lookup retries without the punctuation around it (`dog,` `"Aragorn"`), soft or line-break hyphens, or a possessive (`Rand's` → `Rand`), then the word forms of each dictionary's language. In English, plurals, past tenses and comparatives (`dogs` → `dog`, `ran` → `run`, `happiest` → `happy`). In Portuguese:
+  - attached pronouns: `disse-lhe` → `dizer`, `fá-lo-á` → `fazer`;
+  - plurals and other forms: `canções` → `canção`, `papéis` → `papel`, `gatinho` → `gato`;
+  - verb forms: `trouxeram` → `trazer`, `fiquei` → `ficar`;
+  - spellings from before the 1990 reform: `acção` → `ação`, `idéia` → `ideia`;
+  - missing accents: `voce` → `você`, `informacoes` → `informações`.
+
+  Each dictionary is set to English, Portuguese or no word forms, so English rules never run on a Portuguese dictionary. The exact word always wins when a dictionary has it. See [ADR-0012](docs/adr/0012-lookup-fallback-variants.md) and [Other languages: Portuguese](#other-languages-portuguese).
+- **Did you mean.** When nothing is found, the popup offers up to five close words from your dictionaries ("voce" → "você", "recieve" → "receive"). Tap one to look it up.
+- **A dictionary list per folder.** Books in a folder can have their own enabled dictionaries and order. For example, a `Livros` folder can look in the Portuguese dictionary first and leave WordNet out.
+- **Your own notes on characters, places and anything else a story needs.** Add a note to any looked-up word, even one the dictionary knows ("Light", "Will"): a summary, nicknames, a type you choose (rename the built-in types or add "Ship", "Spell", "House"…), and page-stamped lines that remember where you wrote them. Edit, rename and delete them; find every mention in the book; browse them all in the glossary. Each series of books gets its own glossary, so names never mix across series. See [Reading companion](#reading-companion).
 - **Bring-your-own dictionary** *(shipped)* — drop a **StarDict** folder or a **CSV** file into `MyStyle/SnDict/` and the plugin imports it into its own SQLite DB at startup (native, off-thread; **source files are kept by default** — a Settings toggle / first-run prompt lets you opt in to deleting them after a verified import). User dictionaries precede the base on lookup, so your terms shadow generic ones, and a `meta.json` sidecar can name the dict, set its language, and (for CSV) map columns including an optional phonetic field. A separate prebuilt custom `.snplg` via an in-browser converter (Prong B) may still come later.
 
 ## Demo
@@ -77,23 +94,50 @@ For tools made for Kindle's Vocabulary Builder (flashcard importers, Anki add-on
 
 Long fiction is full of invented names. SnDict lets you keep your own notes on them, right in the lookup popup ([ADR-0013](docs/adr/0013-reading-companion-notes.md)).
 
-- **Add a note** under any result: a name, a summary, nicknames (comma-separated; looking up any of them opens the same note), and a type (Character, Place, Magic, Group, Item, Term). The first note in a book asks once **which series the book is in**, suggesting the series of other books in the same folder, or a new one named after the folder. Notes in a series show only in that series' books; notes in **General** show everywhere. Words you saved before this version are in General.
+- **Add a note** under any result: a name, a summary, nicknames (comma-separated; looking up any of them opens the same note), and a type. The default types are Character, Place, Group, Item, Event, Theme and Term (Magic is there too, hidden). The first note in a book asks once **which series the book is in**, suggesting the series of other books in the same folder, or a new one named after the folder. Notes in a series show only in that series' books; notes in **General** show everywhere. Words you saved before this version are in General.
 - **Update it as the story goes on.** **Edit** changes the name (the old name stays as a nickname), summary, nicknames or type; **Add line** adds a page-stamped line ("p. 210: revealed as a Forsaken"). The note keeps a trail of when and where it was created, edited and added to; tap a page to jump back there, even in another book of the series.
 - **Spoiler shield** (Settings → Notes, on by default): lines you wrote later in this book than the page you're on stay hidden until you tap **Show**.
 - **Find in book**: every page that mentions the name or a nickname, with the first mention and a snippet per page, tap to jump. Mentions after your page stay behind **Show** while the shield is on. Works in documents with text (EPUB, PDF), not in handwritten notes.
 - **Glossary** (the sidebar button, in notes and documents): every note in this book's series and General, or in all series, with search, a type filter, and sorting A–Z, by latest change or by first page. Change the book's series, rename a series or delete an empty one, and **Export glossary** to `EXPORT/SnDict/Glossary - <name>.md` (to read) and `.csv` (for a spreadsheet).
-- **Names you might want to note** (Glossary → This book, in a document): names that keep coming up in the pages you've read so far, never further on, and that aren't notes yet. Tap one to add a note.
+- **Names you might want to note** (Glossary → This book, in a document): names that keep coming up in the pages you've read so far, never further on, and that aren't notes yet. Tap one to add a note. A capitalised word straight after an opening quote or dash (`«Quem`, `“Who`, `— Then`) counts as starting a sentence, not as a name.
+- **Note types** (Settings → Notes → Note types): make the types fit the book. Rename a type (an empty name gives a built-in type its own name back), move it up or down, hide it, show a hidden one again, or add your own. Changes are saved at once. A hidden type stays on the notes that have it, and the glossary still filters by it. Exports group notes in your type order, under your names. **Default types** brings the built-in list back; types you added are hidden, not deleted.
 
 ## Settings
 
 Tap the **gear (⚙)** in the top-right of any lookup popup to open Settings. Edits are staged locally and only written when you tap **Save** (a "Settings saved" line confirms); **Back** returns to the definition.
 
-- **Dictionaries** — every active source (the bundled WordNet, your saved words, and each imported dict) shows with a checkbox. Tap a row to enable/disable it; disabled sources are skipped on lookup (turning them all off warns you). With two or more dictionaries the **↑ / ↓** arrows reorder precedence — results appear in this order, so move the dictionary you want first to the top. An imported dictionary also has a **Remove** button: it confirms (naming the dictionary), then deletes its database and any leftover source files. If a source file can't be deleted, you're warned the dict may reappear on the next reload.
+- **Dictionaries** — every active source (the bundled WordNet, your saved words, and each imported dict) shows with a checkbox. Tap a row to enable/disable it; disabled sources are skipped on lookup (turning them all off warns you). With two or more dictionaries the **↑ / ↓** arrows reorder precedence — results appear in this order, so move the dictionary you want first to the top.
+  - **Word forms chip** (**EN** / **PT** / **Off**) on each row: tap it to choose which word-form guesses that dictionary gets when a word isn't found as written. WordNet and your saved words start on EN. An imported dictionary starts on its `meta.json` language (`en` → EN, `pt` → PT); any other language starts on Off. This choice is the same in every folder.
+  - **Every book / This folder: <name>** (shown when you open Settings from a book): choose which list you're editing. **Save** under *This folder* gives the folder its own enabled set and order. **Use the main list in this folder** removes it again. An imported dictionary also has a **Remove** button: it confirms (naming the dictionary), then deletes its database and any leftover source files. If a source file can't be deleted, you're warned the dict may reappear on the next reload.
 - **Import sources** — the **Keep source files after import** toggle decides whether the files you dropped in `MyStyle/SnDict/` are kept after the dictionary is built, or deleted once the import is verified (default: keep). The same choice is offered once, the first time you import.
-- **Notes** — the spoiler shield for notes (see [Reading companion](#reading-companion)).
+- **Notes** — the spoiler shield for notes and your note types (see [Reading companion](#reading-companion)).
 - **Lookup history** — **Make a Kindle copy** of the lookup history (see above).
 - **Backup** — **Export** copies the bundled `base.db`, your `user.db` (saved words + settings), and every imported dictionary to a folder you choose under `MyStyle/`. **Restore** copies those DBs back over the live ones — reopen the plugin afterwards to finish. `base.db` is included in an export but is never overwritten on restore (it ships with the plugin).
 - **Copy** — in the definition popup, the **Copy** button puts the headword plus the current tab's text (definition or thesaurus) on the device's system clipboard for pasting into other apps. Pasting into handwritten notes isn't supported — the firmware's note-element clipboard isn't exposed to plugins.
+
+## Other languages: Portuguese
+
+The bundled dictionary is English. To read in Portuguese:
+
+1. **Import a Portuguese dictionary.** For example, a monolingual Wiktionary StarDict from [Vuizur](https://github.com/Vuizur/Wiktionary-Dictionaries) or [xxyzz](https://xxyzz.github.io/wiktionary_stardict/), or FreeDict `por-eng` (see [Adding your own dictionary](#adding-your-own-dictionary)). Wiktionary dictionaries list many inflected forms as headwords, which helps.
+2. **Mark it Portuguese.** Either put a `meta.json` with `"language": "pt"` in its folder before importing, or, for a dictionary already imported, open Settings and tap its word-forms chip until it reads **PT**, then **Save**. The chip is the quick fix: an import without `meta.json` has language `und` and starts on **Off**.
+3. **Optional: a list for your Portuguese books.** Keep them in one folder (say `Document/Livros`). Open a book there, look up any word, open Settings, choose **This folder: Livros**, put the Portuguese dictionary first, untick WordNet if you like, and **Save**. Books elsewhere keep the main list.
+
+What then happens when a word isn't found as written:
+
+- **Clean-up** (punctuation, hyphens, possessives) still reaches every dictionary.
+- **English forms** reach only EN dictionaries.
+- **Portuguese forms** reach only PT dictionaries. These cover:
+  - pronouns attached to a verb (`fazê-lo`, `disse-lhe`, `dir-lhe-ei`);
+  - plurals, feminines, diminutives, superlatives and `-mente` adverbs;
+  - regular verb endings, with spelling changes (`cheguei` → `chegar`, `conheço` → `conhecer`);
+  - common irregular verbs (`foi` → `ser`/`ir`, `trouxe` → `trazer`);
+  - pre-1990 European and Brazilian spellings;
+  - missing accents.
+- The plugin doesn't need to know a book's language. On a miss, each language's guesses go only to that language's dictionaries, and the first guess any dictionary has wins. The language whose dictionary is highest in your list goes first.
+- **Did you mean** searches the dictionaries the lookup uses (the folder's list in a folder that has one). It ignores accents when comparing, so `acao` is a close match for `ação`.
+
+Word forms exist for English and Portuguese only. A dictionary in any other language gets the clean-up and Did you mean, but no form guesses. Set it to **Off** if it is not already. The Kindle copy of the lookup history marks every word as English (`en`), because the history keeps no language.
 
 ## Adding your own dictionary
 
@@ -271,7 +315,7 @@ To regenerate the sample after editing entries in `scripts/buildSampleDicts.mjs`
 
 ## Limits
 
-- **English only** for the bundled dictionary content. Other languages are out of scope for the base; see *Adding your own dictionary* above for sideloading user dicts in StarDict or CSV format.
+- **English only** for the bundled dictionary content. Other languages are out of scope for the base; see *Adding your own dictionary* above for sideloading user dicts in StarDict or CSV format. Word-form guesses exist for English and Portuguese only.
 - **Tap-on-existing-word** (no lasso, just tap a written word) is **not currently supported by the SDK** — there is no spatial-query API to ask "what stroke is under this point?". A pen/touch event API is on Dunn-sn's roadmap; tap-to-define is tracked for v1.x.
 - **`PEN_UP` auto-define** — explicitly *not* a feature. The "OCR every stroke as you write" UX is intrusive without a clean word-boundary signal; lookups are user-initiated only.
 - **Bundle size:** the `.snplg` ships the prebuilt `base.db` (WordNet + EN OMW + Moby thesaurus) plus the native `app.npk` and the JS bundle. There is no base64 blob and no first-run parse — the native SQLite engine opens `base.db` directly, so Lookup is ready in well under a second (no per-reload cost).
@@ -299,7 +343,7 @@ npm install
 
 ## Installing on the device
 
-1. Build the plugin (`./buildPlugin.sh` on macOS, Linux or WSL) or download `SnDict.snplg` from the [latest release](https://github.com/j-raghavan/sn-dictionary/releases).
+1. Build the plugin (`./buildPlugin.sh` on macOS, Linux or WSL) or download `SnDict.snplg` from the [latest upstream release](https://github.com/j-raghavan/sn-dictionary/releases). For this fork's features, build it yourself, or download the `plugin-linux-<commit>` artifact from a CI run on the [Actions page](https://github.com/IRKnyazev/sn-dictionary/actions/workflows/ci.yml) (see the [fork guide](docs/FORK-GUIDE.md#1-get-the-plugin)).
 2. Use the Supernote Partner App to copy `build/outputs/SnDict.snplg` to the `MyStyles` folder on your device.
 3. On the Supernote, navigate to **Settings → Apps → Plugins → Add Plugin** and select the file.
 4. Plugin appears as **Dictionary** (or 词典 / 詞典 / 辞書 / พจนานุกรม / Woordenboek depending on your device locale).
