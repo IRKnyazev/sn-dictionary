@@ -4,6 +4,7 @@ import {closeSettings, getPopupActions, type ResultSnapshot} from './popupContro
 import type {DictPref} from '../core/dict/sqlite/settings';
 import {exportRootParent} from '../core/dict/sqlite/exportDbs';
 import ExportSection from './ExportSection';
+import HistorySection from './HistorySection';
 import {popupStyles as styles} from './popupStyles';
 import {t} from '../i18n/i18n';
 
@@ -425,6 +426,9 @@ export default function SettingsPanel(props: {
             </Pressable>
           </>
         ) : null}
+
+        {/* LOOKUP HISTORY — a Kindle-format copy (ADR-0011). */}
+        <HistorySection />
 
         {/* BACKUP — export all DBs. ExportSection renders its own section
             title + controls, or null when the export ports aren't wired. */}

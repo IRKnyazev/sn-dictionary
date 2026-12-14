@@ -159,7 +159,14 @@ export type StringId =
   | 'notes.suggest'
   | 'notes.scan'
   | 'notes.timesSeen'
-  | 'notes.noSuggestions';
+  | 'notes.noSuggestions'
+  | 'history.title'
+  | 'history.kindle'
+  | 'history.kindleHint'
+  | 'history.kindleDone'
+  | 'history.kindleEmpty'
+  | 'history.kindleFailed'
+  | 'notes.suggestHint';
 
 // Locale codes use the firmware's convention: en, zh_CN, zh_TW, ja,
 // th, nl. Underscore (not hyphen) matches PluginButton.nameMap shape
@@ -312,6 +319,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': 'Scan this book',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': 'No new names found.',
+    'history.title': 'Lookup history',
+    'history.kindle': 'Make a Kindle copy',
+    'history.kindleHint': 'Writes EXPORT/SnDict/Kindle/vocab.db in the Kindle Vocabulary Builder format, for flashcard tools made for Kindle.',
+    'history.kindleDone': 'Saved {n} lookups to EXPORT/SnDict/Kindle/vocab.db',
+    'history.kindleEmpty': 'No lookups recorded yet.',
+    'history.kindleFailed': "Couldn't make the copy.",
+    'notes.suggestHint': "Capitalized names from the pages up to this one that aren't notes yet.",
   },
   zh_CN: {
     'popup.synonyms': '同义词',
@@ -455,6 +469,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': '扫描本书',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': '没有找到新名字。',
+    'history.title': '查词记录',
+    'history.kindle': '生成 Kindle 副本',
+    'history.kindleHint': '以 Kindle 生词本格式写入 EXPORT/SnDict/Kindle/vocab.db，供为 Kindle 制作的抽认卡工具使用。',
+    'history.kindleDone': '已将 {n} 条查词记录保存到 EXPORT/SnDict/Kindle/vocab.db',
+    'history.kindleEmpty': '还没有查词记录。',
+    'history.kindleFailed': '无法生成副本。',
+    'notes.suggestHint': '到本页为止出现、尚未记为笔记的大写名字。',
   },
   zh_TW: {
     'popup.synonyms': '同義詞',
@@ -598,6 +619,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': '掃描本書',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': '沒有找到新名字。',
+    'history.title': '查詞記錄',
+    'history.kindle': '產生 Kindle 副本',
+    'history.kindleHint': '以 Kindle 生詞本格式寫入 EXPORT/SnDict/Kindle/vocab.db，供為 Kindle 製作的單字卡工具使用。',
+    'history.kindleDone': '已將 {n} 筆查詞記錄儲存到 EXPORT/SnDict/Kindle/vocab.db',
+    'history.kindleEmpty': '還沒有查詞記錄。',
+    'history.kindleFailed': '無法產生副本。',
+    'notes.suggestHint': '到本頁為止出現、尚未記為筆記的大寫名字。',
   },
   ja: {
     'popup.synonyms': '類義語',
@@ -744,6 +772,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': 'この本をスキャン',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': '新しい名前は見つかりませんでした。',
+    'history.title': '検索履歴',
+    'history.kindle': 'Kindle 形式のコピーを作成',
+    'history.kindleHint': 'Kindle の単語帳形式で EXPORT/SnDict/Kindle/vocab.db に書き出します。Kindle 用の単語カードツールで使えます。',
+    'history.kindleDone': '{n} 件の検索を EXPORT/SnDict/Kindle/vocab.db に保存しました',
+    'history.kindleEmpty': 'まだ検索履歴がありません。',
+    'history.kindleFailed': 'コピーを作成できませんでした。',
+    'notes.suggestHint': 'このページまでに出てきた、まだメモにしていない大文字の名前。',
   },
   th: {
     'popup.synonyms': 'คำพ้องความหมาย',
@@ -890,6 +925,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': 'สแกนหนังสือเล่มนี้',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': 'ไม่พบชื่อใหม่',
+    'history.title': 'ประวัติการค้นหาคำ',
+    'history.kindle': 'สร้างสำเนาแบบ Kindle',
+    'history.kindleHint': 'เขียน EXPORT/SnDict/Kindle/vocab.db ในรูปแบบ Vocabulary Builder ของ Kindle สำหรับเครื่องมือบัตรคำที่ทำมาสำหรับ Kindle',
+    'history.kindleDone': 'บันทึกการค้นหา {n} รายการไปที่ EXPORT/SnDict/Kindle/vocab.db แล้ว',
+    'history.kindleEmpty': 'ยังไม่มีประวัติการค้นหา',
+    'history.kindleFailed': 'สร้างสำเนาไม่ได้',
+    'notes.suggestHint': 'ชื่อที่ขึ้นต้นด้วยตัวพิมพ์ใหญ่จากหน้าที่อ่านมาถึงหน้านี้ ซึ่งยังไม่ได้จดเป็นโน้ต',
   },
   nl: {
     'popup.synonyms': 'Synoniemen',
@@ -1039,6 +1081,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': 'Dit boek scannen',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': 'Geen nieuwe namen gevonden.',
+    'history.title': 'Opzoekgeschiedenis',
+    'history.kindle': 'Kindle-kopie maken',
+    'history.kindleHint': 'Schrijft EXPORT/SnDict/Kindle/vocab.db in het formaat van de Kindle-woordenschatbouwer, voor flashcardtools die voor de Kindle zijn gemaakt.',
+    'history.kindleDone': '{n} opzoekingen opgeslagen in EXPORT/SnDict/Kindle/vocab.db',
+    'history.kindleEmpty': 'Nog geen opzoekingen.',
+    'history.kindleFailed': 'Kon de kopie niet maken.',
+    'notes.suggestHint': "Namen met een hoofdletter uit de pagina's tot en met deze, die nog geen notitie zijn.",
   },
   de: {
     'popup.synonyms': 'Synonyme',
@@ -1188,6 +1237,13 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.scan': 'Dieses Buch durchsuchen',
     'notes.timesSeen': '×{n}',
     'notes.noSuggestions': 'Keine neuen Namen gefunden.',
+    'history.title': 'Suchverlauf',
+    'history.kindle': 'Kindle-Kopie erstellen',
+    'history.kindleHint': 'Schreibt EXPORT/SnDict/Kindle/vocab.db im Format des Kindle-Vokabeltrainers, für Karteikarten-Tools, die für den Kindle gemacht sind.',
+    'history.kindleDone': '{n} Suchen in EXPORT/SnDict/Kindle/vocab.db gespeichert',
+    'history.kindleEmpty': 'Noch keine Suchen gespeichert.',
+    'history.kindleFailed': 'Die Kopie konnte nicht erstellt werden.',
+    'notes.suggestHint': 'Großgeschriebene Namen aus den Seiten bis zu dieser, die noch keine Notiz sind.',
   },
 };
 

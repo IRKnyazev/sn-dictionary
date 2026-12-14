@@ -46,6 +46,7 @@ import {
   writeTextFile,
 } from './src/core/dict/sqlite/nativeImport';
 import {openRnSqliteDb} from './src/core/dict/sqlite/rnSqliteDb';
+import {exportKindleVocab} from './src/core/dict/sqlite/kindleVocab';
 import {discoverUserDicts} from './src/core/dict/userDictDiscovery';
 import {lookupThesaurus} from './src/core/dict/sqlite/thesaurusLookup';
 import {addUserEntry} from './src/core/dict/sqlite/userEntries';
@@ -243,6 +244,24 @@ const exportFile = async (name, text) => {
   return path;
 };
 let historyQueue = Promise.resolve();
+
+// The Kindle-format copy (ADR-0011), in a folder of its own so it never
+// meets our vocab.db. Queued behind history writes: both open vocab.db.
+const KINDLE_LOCATION = HISTORY_LOCATION + 'Kindle/';
+const exportKindle = () => {
+  const run = historyQueue.then(() =>
+    exportKindleVocab({
+      openHistory: openHistoryDb,
+      openKindle: async () =>
+        (await hasSharedStorage())
+          ? openRnSqliteDb({name: 'vocab.db', location: KINDLE_LOCATION})()
+          : null,
+      logger,
+    }),
+  );
+  historyQueue = run.then(() => undefined);
+  return run;
+};
 
 // Captured by the handlers; set when bootstrap resolves — which is NOW
 // fast: bootstrap returns as soon as base + user + already-imported are
@@ -643,6 +662,7 @@ bootstrap(bootstrapPorts, logger)
       //
       // The export set is base.db + user.db + every imported slug (from
       // the imports audit table), each addressed at PLUGIN_LOCATION/<fn>.
+      exportKindleVocab: exportKindle,
       listExportableDbs: async () => {
         const imports =
           handle.userDb !== null

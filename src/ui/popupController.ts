@@ -2,6 +2,7 @@ import type {LookupResult} from '../core/lookup';
 import type {ThesaurusResult} from '../core/dict/sqlite/thesaurusLookup';
 import type {NoteActions} from '../core/notes/noteActions';
 import type {BookSearch} from '../core/notes/bookSearch';
+import type {KindleExportOutcome} from '../core/dict/sqlite/kindleVocab';
 import type {
   DbFile,
   DeleteResult,
@@ -114,6 +115,9 @@ export type PopupActions = {
   // (with a localised reason) on the plugin-dir guard / no-space abort —
   // the panel surfaces that as the export-failure summary.
   listExportableDbs?(): Promise<DbFile[]>;
+  // ADR-0011: write a Kindle-format copy of the lookup history
+  // (EXPORT/SnDict/Kindle/vocab.db). Settings hides the button without it.
+  exportKindleVocab?(): Promise<KindleExportOutcome>;
   listFolders?(parent: string): Promise<string[]>;
   createFolder?(path: string): Promise<boolean>;
   exportDbs?(targetDir: string): Promise<ExportSummary>;
