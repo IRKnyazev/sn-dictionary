@@ -66,6 +66,7 @@ import {SELECT_IMPORT_ALL} from './src/core/dict/sqlite/schema';
 import {t, tf} from './src/i18n/i18n';
 import {cachedCurrentBook} from './src/core/notes/readingPlace';
 import {createNoteActions} from './src/core/notes/noteActions';
+import {createBookSearch} from './src/core/notes/bookSearch';
 import {setPopupActions} from './src/ui/popupController';
 import {
   hideDefinition,
@@ -325,6 +326,19 @@ const closePopup = () => {
   });
 };
 
+// ADR-0013 — Find in book. Needs only the document's page text, so it
+// works even when user.db is unavailable.
+const bookSearch = createBookSearch({
+  comm: {
+    getCurrentPageNum: () => PluginCommAPI.getCurrentPageNum(),
+    jumpToPage: page => PluginCommAPI.jumpToPage(page),
+  },
+  doc: PluginDocAPI,
+  currentBook,
+  closePopup,
+  logger,
+});
+
 const bootstrapPorts = {
   currentBook,
   provision,
@@ -500,6 +514,7 @@ bootstrap(bootstrapPorts, logger)
 
     setPopupActions({
       notes,
+      bookSearch,
       lookupThesaurus: async (headword, sourceName) => {
         // handle.sourceLang is the LIVE map bootstrap owns — a dict
         // imported this session is already in it (no reload needed).

@@ -129,18 +129,18 @@ export const NoteCard = ({
           </>
         )}
       </View>
-      {editable ? (
+      {editable || onFind !== undefined ? (
         <View style={ns.buttonRow}>
-          {onAddLine !== undefined ? (
+          {editable && onAddLine !== undefined ? (
             <ActionButton label={t('notes.addLine')} onPress={() => onAddLine(note)} />
           ) : null}
-          {onEdit !== undefined ? (
+          {editable && onEdit !== undefined ? (
             <ActionButton label={t('notes.editNote')} onPress={() => onEdit(note)} />
           ) : null}
           {onFind !== undefined ? (
             <ActionButton label={t('notes.findInBook')} onPress={() => onFind(note)} />
           ) : null}
-          {onDelete !== undefined ? (
+          {editable && onDelete !== undefined ? (
             <ActionButton label={t('common.delete')} onPress={() => onDelete(note)} />
           ) : null}
         </View>

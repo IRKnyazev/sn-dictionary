@@ -1,6 +1,7 @@
 import type {LookupResult} from '../core/lookup';
 import type {ThesaurusResult} from '../core/dict/sqlite/thesaurusLookup';
 import type {NoteActions} from '../core/notes/noteActions';
+import type {BookSearch} from '../core/notes/bookSearch';
 import type {
   DbFile,
   DeleteResult,
@@ -128,6 +129,9 @@ export type PopupActions = {
   // absent (notes tables unavailable, or a test's fakeActions) the popup
   // keeps the plain add-definition form.
   notes?: NoteActions;
+  // ADR-0013 — Find in book: pages of the open document that mention a
+  // word or a note's names. OPTIONAL: absent in tests that don't need it.
+  bookSearch?: BookSearch;
   // (No `notify` port: the only native dialog is the two-button confirm, so a
   // one-action acknowledgement showed two identical "Close" buttons. Results
   // are surfaced inline instead — the Save status and the export/restore

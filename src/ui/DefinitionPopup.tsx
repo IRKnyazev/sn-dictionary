@@ -34,6 +34,7 @@ import {
 import type {NotesContext} from '../core/notes/noteActions';
 import {NO_PLACE, type Note, type NoteEvent} from '../core/notes/types';
 import {NoteCard} from './notes/NoteCard';
+import {FindPanel} from './notes/FindPanel';
 import {NoteForm} from './notes/NoteForm';
 import {LineForm} from './notes/LineForm';
 import {noteStyles} from './notes/noteStyles';
@@ -46,7 +47,9 @@ type NoteMode =
   | {kind: 'new'}
   | {kind: 'edit'; note: Note}
   | {kind: 'line'; note: Note}
-  | {kind: 'editLine'; note: Note; event: NoteEvent};
+  | {kind: 'editLine'; note: Note; event: NoteEvent}
+  // Find in book: the name first, then nicknames.
+  | {kind: 'find'; terms: string[]};
 
 // The reading context when it can't be read: notes show read-only and
 // every later line stays hidden behind Show.
@@ -201,6 +204,33 @@ export default function DefinitionPopup(): React.JSX.Element {
   const noteActions = getPopupActions()?.notes ?? null;
   const hasNotes = resultHits.some(h => (h.entry.notes?.length ?? 0) > 0);
   const needNotesCtx = noteActions !== null && (hasNotes || noteMode !== null);
+  // Find in book, offered only in a document with page text (not in a
+  // handwritten note). The answer is kept until the next one arrives so
+  // the buttons don't flicker between lookups.
+  const bookSearch = getPopupActions()?.bookSearch ?? null;
+  const [findable, setFindable] = useState(false);
+  useEffect(() => {
+    if (bookSearch === null || queriedFor === '') {
+      return;
+    }
+    let live = true;
+    bookSearch
+      .canSearch()
+      .then(ok => {
+        if (live) {
+          setFindable(ok);
+        }
+      })
+      .catch(() => {
+        if (live) {
+          setFindable(false);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [bookSearch, queriedFor]);
+  const canFind = bookSearch !== null && findable;
   useEffect(() => {
     if (!needNotesCtx || notesCtx !== null || noteActions === null) {
       return;
@@ -666,24 +696,60 @@ export default function DefinitionPopup(): React.JSX.Element {
   const canShrink = stepDown(fontSize) !== fontSize;
   const canGrow = stepUp(fontSize) !== fontSize;
 
-  // "Add note" under the results, or the read-only notice when notes
-  // can't be written.
-  function renderAddNoteButton(): React.JSX.Element {
-    if (notesCtx !== null && !notesCtx.available) {
-      return <Text style={noteStyles.unavailable}>{t('notes.unavailable')}</Text>;
+  // Under the results: "Add note" (or the read-only notice when notes
+  // can't be written) and "Find in book".
+  function renderResultActions(): React.JSX.Element | null {
+    const unavailable = noteActions !== null && notesCtx !== null && !notesCtx.available;
+    const canAdd = noteActions !== null && !unavailable;
+    if (!canAdd && !canFind && !unavailable) {
+      return null;
     }
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('notes.addNote')}
-        onPress={() => setNoteMode({kind: 'new'})}
-        style={styles.addFormButton}>
-        <Text style={styles.addFormButtonLabel}>{t('notes.addNote')}</Text>
-      </Pressable>
+      <View>
+        {unavailable ? <Text style={noteStyles.unavailable}>{t('notes.unavailable')}</Text> : null}
+        {canAdd || canFind ? (
+          <View style={noteStyles.buttonRow}>
+            {canAdd ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('notes.addNote')}
+                onPress={() => setNoteMode({kind: 'new'})}
+                style={noteStyles.button}>
+                <Text style={noteStyles.buttonLabel}>{t('notes.addNote')}</Text>
+              </Pressable>
+            ) : null}
+            {canFind ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('notes.findInBook')}
+                onPress={() => setNoteMode({kind: 'find', terms: [noteSeedName(queriedFor)]})}
+                style={noteStyles.button}>
+                <Text style={noteStyles.buttonLabel}>{t('notes.findInBook')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
     );
   }
 
   function renderNoteMode(): React.JSX.Element | null {
+    if (noteMode !== null && noteMode.kind === 'find') {
+      return bookSearch === null ? null : (
+        <FindPanel
+          search={bookSearch}
+          terms={noteMode.terms}
+          shield={notesCtx?.spoilerShield ?? true}
+          fontScale={fontScale}
+          onJump={page => {
+            bookSearch.jumpTo(page).catch(() => {
+              /* the SDK call logs its own failure */
+            });
+          }}
+          onClose={() => setNoteMode(null)}
+        />
+      );
+    }
     if (noteMode === null || noteActions === null) {
       return null;
     }
@@ -950,7 +1016,7 @@ export default function DefinitionPopup(): React.JSX.Element {
               // Still fetching.
               <Text style={styles.loading}>{t('popup.loading')}</Text>
             )
-          ) : noteMode !== null && noteActions !== null ? (
+          ) : noteMode !== null && (noteActions !== null || noteMode.kind === 'find') ? (
             renderNoteMode()
           ) : (
             <>
@@ -971,6 +1037,11 @@ export default function DefinitionPopup(): React.JSX.Element {
                       onEditLine={(n, e) => setNoteMode({kind: 'editLine', note: n, event: e})}
                       onDelete={handleDeleteNote}
                       onJump={handleJump}
+                      onFind={
+                        canFind
+                          ? n => setNoteMode({kind: 'find', terms: [n.word, ...n.aliases]})
+                          : undefined
+                      }
                     />
                   ))
                 ) : (
@@ -998,16 +1069,14 @@ export default function DefinitionPopup(): React.JSX.Element {
                   <Text style={styles.loading}>{t('popup.loading')}</Text>
                 </View>
               ))}
-              {noteActions !== null && hits.length > 0 && !hasNotes && loading.length === 0 ? (
-                renderAddNoteButton()
-              ) : null}
+              {hits.length > 0 && !hasNotes && loading.length === 0 ? renderResultActions() : null}
               {hits.length === 0 && !isWaitingForFirstHit ? (
                 <>
                   <Text style={styles.notFound}>
                     {`${t('popup.notFoundFor')} "${state.result.queriedFor}".`}
                   </Text>
                   {noteActions !== null ? (
-                    renderAddNoteButton()
+                    renderResultActions()
                   ) : showAddForm ? (
                     <View style={styles.addForm}>
                       <Text style={styles.addFieldLabel}>
@@ -1053,6 +1122,7 @@ export default function DefinitionPopup(): React.JSX.Element {
                       </Text>
                     </Pressable>
                   )}
+                  {noteActions === null ? renderResultActions() : null}
                 </>
               ) : null}
             </>

@@ -133,6 +133,7 @@ export type StringId =
   | 'notes.laterPages'
   | 'notes.noMentions'
   | 'notes.noText'
+  | 'notes.morePages'
   | 'notes.glossary'
   | 'notes.search'
   | 'notes.sortAZ'
@@ -281,6 +282,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': 'Later pages: {n}',
     'notes.noMentions': 'Not found in this book.',
     'notes.noText': 'This file has no searchable text.',
+    'notes.morePages': '{n} more pages',
     'notes.glossary': 'Glossary',
     'notes.search': 'Search',
     'notes.sortAZ': 'A–Z',
@@ -420,6 +422,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': '后面的页面：{n}',
     'notes.noMentions': '本书中未找到。',
     'notes.noText': '此文件没有可搜索的文字。',
+    'notes.morePages': '还有 {n} 页',
     'notes.glossary': '词汇表',
     'notes.search': '搜索',
     'notes.sortAZ': 'A–Z',
@@ -559,6 +562,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': '後面的頁面：{n}',
     'notes.noMentions': '本書中未找到。',
     'notes.noText': '此檔案沒有可搜尋的文字。',
+    'notes.morePages': '還有 {n} 頁',
     'notes.glossary': '詞彙表',
     'notes.search': '搜尋',
     'notes.sortAZ': 'A–Z',
@@ -701,6 +705,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': '後のページ：{n}',
     'notes.noMentions': 'この本には見つかりません。',
     'notes.noText': 'このファイルには検索できるテキストがありません。',
+    'notes.morePages': 'ほか {n} ページ',
     'notes.glossary': '用語集',
     'notes.search': '検索',
     'notes.sortAZ': 'A–Z',
@@ -843,6 +848,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': 'หน้าถัดไป: {n}',
     'notes.noMentions': 'ไม่พบในหนังสือเล่มนี้',
     'notes.noText': 'ไฟล์นี้ไม่มีข้อความที่ค้นหาได้',
+    'notes.morePages': 'อีก {n} หน้า',
     'notes.glossary': 'อภิธานศัพท์',
     'notes.search': 'ค้นหา',
     'notes.sortAZ': 'ก–ฮ',
@@ -988,6 +994,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': "Latere pagina's: {n}",
     'notes.noMentions': 'Niet gevonden in dit boek.',
     'notes.noText': 'Dit bestand heeft geen doorzoekbare tekst.',
+    'notes.morePages': "Nog {n} pagina's",
     'notes.glossary': 'Woordenlijst',
     'notes.search': 'Zoeken',
     'notes.sortAZ': 'A–Z',
@@ -1133,6 +1140,7 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.laterPages': 'Spätere Seiten: {n}',
     'notes.noMentions': 'In diesem Buch nicht gefunden.',
     'notes.noText': 'Diese Datei enthält keinen durchsuchbaren Text.',
+    'notes.morePages': '{n} weitere Seiten',
     'notes.glossary': 'Glossar',
     'notes.search': 'Suchen',
     'notes.sortAZ': 'A–Z',
