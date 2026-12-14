@@ -31,7 +31,7 @@ const buildDeps = (overrides: {
       overrides.lookup ??
       ((parsed: Map<string, string>, word: string) => {
         const def = parsed.get(word.toLowerCase());
-        return def ? {word, definition: def} : null;
+        return def ? {word, definition: def, format: 'plain' as const} : null;
       }),
     logger,
   };
@@ -45,8 +45,8 @@ describe('createLazyAsyncSource', () => {
     expect(loadSpy).not.toHaveBeenCalled();
     const a = await source.lookup('apple');
     const b = await source.lookup('banana');
-    expect(a).toEqual({word: 'apple', definition: 'fruit'});
-    expect(b).toEqual({word: 'banana', definition: 'yellow'});
+    expect(a).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
+    expect(b).toEqual({word: 'banana', definition: 'yellow', format: 'plain'});
     expect(loadSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -88,7 +88,7 @@ describe('createLazyAsyncSource', () => {
     );
     expect(await source.lookup('apple')).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('loader threw: flaky'));
-    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit'});
+    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
     expect(calls).toBe(2);
   });
 
@@ -109,7 +109,7 @@ describe('createLazyAsyncSource', () => {
     );
     expect(await source.lookup('apple')).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('parse threw: parse-fail'));
-    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit'});
+    expect(await source.lookup('apple')).toEqual({word: 'apple', definition: 'fruit', format: 'plain'});
   });
 
   test('logTag overrides the default name in warn messages', async () => {
@@ -202,7 +202,7 @@ describe('createLazyAsyncSource', () => {
       },
       lookup: (parsed, word) => {
         const def = parsed.get(word.toLowerCase());
-        return def ? {word, definition: def} : null;
+        return def ? {word, definition: def, format: 'plain' as const} : null;
       },
     });
     expect((await source.lookup('apple'))?.definition).toBe('fruit');
@@ -296,5 +296,41 @@ describe('createLazyAsyncSource', () => {
     expect(source.status?.()).toBe('loading');
     await second;
     expect(source.status?.()).toBe('ready');
+  });
+});
+
+describe('createLazyAsyncSource — key probe and near words', () => {
+  const withReads = (load: () => Promise<Uint8Array | null>) =>
+    createLazyAsyncSource<Uint8Array, Map<string, string>>({
+      ...buildDeps({load}),
+      existingKeys: async (parsed, keys) => keys.filter(key => parsed.has(key)),
+      nearWords: async (parsed, query) =>
+        [...parsed.keys()]
+          .filter(key => key.startsWith(query.prefix))
+          .map(key => ({key, word: key})),
+    });
+
+  test('load first, then read the parsed dict', async () => {
+    const source = withReads(async () => enc('apple|fruit\nbanana|yellow'));
+    expect(await source.existingKeys?.(['apple', 'pear'])).toEqual(['apple']);
+    expect(source.status?.()).toBe('ready');
+    expect(
+      await source.nearWords?.({prefix: 'ban', minLength: 1, maxLength: 9, limit: 10}),
+    ).toEqual([{key: 'banana', word: 'banana'}]);
+  });
+
+  test('an absent source answers with nothing; no keys skips the load', async () => {
+    const load = jest.fn(async () => null);
+    const source = withReads(load);
+    expect(await source.existingKeys?.([])).toEqual([]);
+    expect(load).not.toHaveBeenCalled();
+    expect(await source.existingKeys?.(['apple'])).toEqual([]);
+    expect(await source.nearWords?.({prefix: 'a', minLength: 1, maxLength: 9, limit: 10})).toEqual([]);
+  });
+
+  test('without the deps the methods are not offered', () => {
+    const source = createLazyAsyncSource(buildDeps());
+    expect(source.existingKeys).toBeUndefined();
+    expect(source.nearWords).toBeUndefined();
   });
 });

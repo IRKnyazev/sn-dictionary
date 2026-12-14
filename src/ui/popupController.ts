@@ -1,5 +1,8 @@
 import type {LookupResult} from '../core/lookup';
 import type {ThesaurusResult} from '../core/dict/sqlite/thesaurusLookup';
+import type {NoteActions} from '../core/notes/noteActions';
+import type {BookSearch} from '../core/notes/bookSearch';
+import type {KindleExportOutcome} from '../core/dict/sqlite/kindleVocab';
 import type {
   DbFile,
   DeleteResult,
@@ -47,13 +50,21 @@ export type ResultSnapshot = {
   // it instead of resetting to Definition (F1-AC2). Absent on a normal
   // lookup -> the component defaults to 'definition'.
   activeTab?: 'definition' | 'thesaurus';
+  // ADR-0013 — a note opened from the glossary browser: the popup offers
+  // the way back, and after an edit shows the note again by name in any
+  // series (a lookup would only search the open book's).
+  fromGlossary?: boolean;
+  // ADR-0013 — a name picked from the suggestions: open on the new-note
+  // form. Not kept when Settings opens over it.
+  startNote?: boolean;
 };
 
 export type PopupState =
   | {visible: false}
   | {visible: true; kind: 'recognizing'; ocrLabel?: string}
   | ({visible: true; kind: 'result'} & ResultSnapshot)
-  | {visible: true; kind: 'settings'; resume?: ResultSnapshot};
+  | {visible: true; kind: 'settings'; resume?: ResultSnapshot}
+  | {visible: true; kind: 'glossary'};
 
 type Listener = (state: PopupState) => void;
 
@@ -79,8 +90,16 @@ export type PopupActions = {
   // writes a whole reordered/toggled set. The engine (index.js) wires
   // these to the RuntimeHandle's listDictPrefs/setDictPrefs, keeping the
   // panel engine-agnostic (Designer ruling 1).
-  listDictPrefs(): Promise<DictPref[]>;
-  setDictPrefs(prefs: DictPref[]): Promise<void>;
+  // With a folder they read/write that folder's own list (dictProfiles).
+  listDictPrefs(folder?: string): Promise<DictPref[]>;
+  setDictPrefs(prefs: DictPref[], folder?: string): Promise<void>;
+  // The open book's folder and whether it has its own dictionary list;
+  // drop that list. Optional: without them Settings shows the main list
+  // only.
+  dictScope?(): Promise<{folder: string | null; own: boolean}>;
+  clearFolderDicts?(folder: string): Promise<void>;
+  // "Did you mean": close headwords for a word nothing has. Optional.
+  suggestWords?(text: string): Promise<string[]>;
   // F4 — the opt-in source-deletion toggle. Reads/writes the
   // keepSourcesAfterImport app setting (default keep=true). Applies to
   // FUTURE imports only (F4-FR7). Wired by index.js to the user.db
@@ -107,6 +126,9 @@ export type PopupActions = {
   // (with a localised reason) on the plugin-dir guard / no-space abort —
   // the panel surfaces that as the export-failure summary.
   listExportableDbs?(): Promise<DbFile[]>;
+  // ADR-0011: write a Kindle-format copy of the lookup history
+  // (EXPORT/SnDict/Kindle/vocab.db). Settings hides the button without it.
+  exportKindleVocab?(): Promise<KindleExportOutcome>;
   listFolders?(parent: string): Promise<string[]>;
   createFolder?(path: string): Promise<boolean>;
   exportDbs?(targetDir: string): Promise<ExportSummary>;
@@ -122,6 +144,14 @@ export type PopupActions = {
   // wired engine) still satisfy PopupActions; the panel guards on presence.
   confirmRestore?(): Promise<boolean>;
   restoreDbs?(backupDir: string): Promise<RestoreSummary>;
+  // ADR-0013 — reading-companion notes: add/edit/rename/delete, nicknames,
+  // page-stamped lines, the series question and jump-back. OPTIONAL: when
+  // absent (notes tables unavailable, or a test's fakeActions) the popup
+  // keeps the plain add-definition form.
+  notes?: NoteActions;
+  // ADR-0013 — Find in book: pages of the open document that mention a
+  // word or a note's names. OPTIONAL: absent in tests that don't need it.
+  bookSearch?: BookSearch;
   // (No `notify` port: the only native dialog is the two-button confirm, so a
   // one-action acknowledgement showed two identical "Close" buttons. Results
   // are surfaced inline instead — the Save status and the export/restore
@@ -155,6 +185,28 @@ export const showDefinition = (
   editable?: boolean,
 ): void => {
   emit({visible: true, kind: 'result', ocrLabel, result, editable});
+};
+
+// ADR-0013 — the glossary browser (the sidebar Glossary button).
+export const showGlossary = (): void => {
+  emit({visible: true, kind: 'glossary'});
+};
+
+// A note opened from the glossary browser.
+export const showNoteFromGlossary = (result: LookupResult): void => {
+  emit({visible: true, kind: 'result', result, fromGlossary: true});
+};
+
+// A suggested name: the note form for it, with the way back to the
+// glossary.
+export const showNewNoteFromGlossary = (name: string): void => {
+  emit({
+    visible: true,
+    kind: 'result',
+    result: {queriedFor: name, hits: [], loading: []},
+    fromGlossary: true,
+    startNote: true,
+  });
 };
 
 export const hideDefinition = (): void => {

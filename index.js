@@ -43,8 +43,10 @@ import {
   getDictBodySize,
   copyPluginFile,
   deletePluginFile,
+  writeTextFile,
 } from './src/core/dict/sqlite/nativeImport';
 import {openRnSqliteDb} from './src/core/dict/sqlite/rnSqliteDb';
+import {exportKindleVocab} from './src/core/dict/sqlite/kindleVocab';
 import {discoverUserDicts} from './src/core/dict/userDictDiscovery';
 import {lookupThesaurus} from './src/core/dict/sqlite/thesaurusLookup';
 import {addUserEntry} from './src/core/dict/sqlite/userEntries';
@@ -63,13 +65,21 @@ import {
 } from './src/core/dict/sqlite/exportDbs';
 import {restoreDbs as orchestrateRestoreDbs} from './src/core/dict/sqlite/restoreDbs';
 import {SELECT_IMPORT_ALL} from './src/core/dict/sqlite/schema';
-import {t} from './src/i18n/i18n';
+import {t, tf} from './src/i18n/i18n';
+import {cachedCurrentBook} from './src/core/notes/readingPlace';
+import {createNoteActions} from './src/core/notes/noteActions';
+import {createBookSearch} from './src/core/notes/bookSearch';
 import {setPopupActions} from './src/ui/popupController';
 import {
   hideDefinition,
   showDefinition,
+  showGlossary,
   showRecognizing,
 } from './src/ui/popupController';
+import {
+  registerGlossaryButton,
+  GLOSSARY_BUTTON_ID,
+} from './src/buttons/registerGlossaryButton';
 
 AppRegistry.registerComponent(appName, () => App);
 
@@ -209,15 +219,49 @@ const resolveSlugDbPath = filename => joinPath(PLUGIN_LOCATION, filename);
 // (never request — no dialog mid-lookup) and skip when not granted. SQLite
 // also unlinks its journal/WAL files, hence DELETE too.
 const HISTORY_LOCATION = '/storage/emulated/0/EXPORT/SnDict/';
-const openHistoryDb = async () => {
+const hasSharedStorage = async () => {
   for (const perm of [FILE_READ_PERM, FILE_WRITE_PERM, FILE_DELETE_PERM]) {
     if ((await probePerm('has', perm)) <= 0) {
-      return null;
+      return false;
     }
   }
-  return openRnSqliteDb({name: 'vocab.db', location: HISTORY_LOCATION})();
+  return true;
+};
+const openHistoryDb = async () =>
+  (await hasSharedStorage())
+    ? openRnSqliteDb({name: 'vocab.db', location: HISTORY_LOCATION})()
+    : null;
+
+// Glossary export (ADR-0013): Markdown and CSV next to vocab.db. The
+// write replaces an earlier export of the same glossary (hence DELETE).
+const exportFile = async (name, text) => {
+  if (!(await hasSharedStorage())) {
+    return null;
+  }
+  const path = HISTORY_LOCATION + name;
+  await writeTextFile(path, text);
+  logger.log(`[notes] exported ${name}`);
+  return path;
 };
 let historyQueue = Promise.resolve();
+
+// The Kindle-format copy (ADR-0011), in a folder of its own so it never
+// meets our vocab.db. Queued behind history writes: both open vocab.db.
+const KINDLE_LOCATION = HISTORY_LOCATION + 'Kindle/';
+const exportKindle = () => {
+  const run = historyQueue.then(() =>
+    exportKindleVocab({
+      openHistory: openHistoryDb,
+      openKindle: async () =>
+        (await hasSharedStorage())
+          ? openRnSqliteDb({name: 'vocab.db', location: KINDLE_LOCATION})()
+          : null,
+      logger,
+    }),
+  );
+  historyQueue = run.then(() => undefined);
+  return run;
+};
 
 // Captured by the handlers; set when bootstrap resolves — which is NOW
 // fast: bootstrap returns as soon as base + user + already-imported are
@@ -288,6 +332,15 @@ const buttonsReady = Promise.all([
   }).catch(e => {
     logger.error(`[doc-define] DOC button registration failed: ${e.message}`);
   }),
+  // ADR-0013 — the sidebar Glossary button, enabled once notes are ready.
+  registerGlossaryButton({
+    pluginManager: PluginManager,
+    initiallyEnabled: false,
+    onPress: () => showGlossary(),
+    logger,
+  }).catch(e => {
+    logger.error(`[glossary] sidebar button registration failed: ${e.message}`);
+  }),
 ]);
 
 const buttonsEnabled = {done: false};
@@ -311,7 +364,33 @@ const provision = createRnProvisionPorts({
   open: openDbByName('base.db'),
 });
 
+// ADR-0013 — the open book's path for the notes source (its series'
+// notes show, other series' don't). Cached briefly: a lookup that retries
+// past punctuation asks once per round.
+const currentBook = cachedCurrentBook({comm: PluginCommAPI, logger});
+
+const closePopup = () => {
+  hideDefinition();
+  PluginManager.closePluginView().catch(() => {
+    /* the overlay is going away regardless */
+  });
+};
+
+// ADR-0013 — Find in book. Needs only the document's page text, so it
+// works even when user.db is unavailable.
+const bookSearch = createBookSearch({
+  comm: {
+    getCurrentPageNum: () => PluginCommAPI.getCurrentPageNum(),
+    jumpToPage: page => PluginCommAPI.jumpToPage(page),
+  },
+  doc: PluginDocAPI,
+  currentBook,
+  closePopup,
+  logger,
+});
+
 const bootstrapPorts = {
+  currentBook,
   provision,
   db: {
     openUserDb: async () => {
@@ -459,7 +538,41 @@ bootstrap(bootstrapPorts, logger)
     // Register the popup actions (Designer ruling 1/2): the popup calls
     // these without importing the engine. Source->lang resolution + the
     // 'und' short-circuit live INSIDE lookupThesaurus (IV-1 preserved).
+    // ADR-0013 — notes, only when user.db carries the notes tables;
+    // otherwise the popup keeps the plain add-definition form.
+    const notes =
+      handle.notesReady && handle.userDb !== null
+        ? createNoteActions({
+            db: () => handle.userDb,
+            ready: true,
+            place: {comm: PluginCommAPI, doc: PluginDocAPI, logger},
+            nav: {
+              jumpToPage: page => PluginCommAPI.jumpToPage(page),
+              openFile: (path, page) => PluginFileAPI.openFile(path, page),
+            },
+            closePopup,
+            confirmDelete: word =>
+              NativeUIUtils.showRattaDialog(
+                tf('notes.deletePrompt', {word}),
+                t('common.cancel'),
+                t('common.delete'),
+                false,
+              ),
+            logger,
+            exportFile,
+          })
+        : undefined;
+
+    if (notes !== undefined) {
+      buttonsReady
+        .then(() => PluginManager.setButtonState(GLOSSARY_BUTTON_ID, true))
+        .then(() => logger.log('[startup] Glossary button enabled'))
+        .catch(e => logger.error(`[glossary] enable failed: ${e.message}`));
+    }
+
     setPopupActions({
+      notes,
+      bookSearch,
       lookupThesaurus: async (headword, sourceName) => {
         // handle.sourceLang is the LIVE map bootstrap owns — a dict
         // imported this session is already in it (no reload needed).
@@ -491,8 +604,11 @@ bootstrap(bootstrapPorts, logger)
       // SAME connection right after the save — if that read-back doesn't show
       // the just-saved state, the write isn't being applied at all (a broken
       // transaction), as opposed to a reload-durability issue.
-      listDictPrefs: () =>
-        handle.listDictPrefs().then(p => {
+      dictScope: () => handle.dictScope(),
+      clearFolderDicts: folder => handle.clearFolderDicts(folder),
+      suggestWords: text => handle.suggestWords(text),
+      listDictPrefs: folder =>
+        handle.listDictPrefs(folder).then(p => {
           logger.log(
             `[settings] load <- ${p.length}: ` +
               p
@@ -501,18 +617,18 @@ bootstrap(bootstrapPorts, logger)
           );
           return p;
         }),
-      setDictPrefs: prefs => {
+      setDictPrefs: (prefs, folder) => {
         logger.log(
-          `[settings] save -> ${prefs.length}: ` +
+          `[settings] save${folder === undefined ? '' : ' (folder)'} -> ${prefs.length}: ` +
             prefs
               .map(x => `${x.prefKey}=${x.enabled ? 'on' : 'off'}#${x.sortOrder}`)
               .join(' | '),
         );
-        return handle.setDictPrefs(prefs).then(
+        return handle.setDictPrefs(prefs, folder).then(
           () =>
-            handle.listDictPrefs().then(rb =>
+            handle.listDictPrefs(folder).then(rb =>
               logger.log(
-                `[settings] readback <- ` +
+                '[settings] readback <- ' +
                   rb
                     .map(x => `${x.prefKey}=${x.enabled ? 'on' : 'off'}`)
                     .join(' | '),
@@ -549,6 +665,7 @@ bootstrap(bootstrapPorts, logger)
       //
       // The export set is base.db + user.db + every imported slug (from
       // the imports audit table), each addressed at PLUGIN_LOCATION/<fn>.
+      exportKindleVocab: exportKindle,
       listExportableDbs: async () => {
         const imports =
           handle.userDb !== null

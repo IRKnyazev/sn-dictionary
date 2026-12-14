@@ -13,7 +13,7 @@
 // history can't break or delay the define flow that fires it.
 
 import type {APIResponse, Logger} from '../../../sdk/types';
-import {unwrap} from '../../../sdk/unwrap';
+import {callWithDeadline} from '../../../sdk/withDeadline';
 import type {OpenSqliteDb} from './db';
 import {
   CREATE_LOOKUPS_TABLE,
@@ -67,32 +67,6 @@ export type LookupHistoryDeps = {
   contextTimeoutMs?: number;
 };
 
-// Context SDK calls can hang forever (or throw synchronously) instead of
-// rejecting, so each gets a deadline and degrades to null — the word is
-// still recorded, just without that piece of context.
-const context = async <T>(
-  name: string,
-  call: () => Promise<APIResponse<T>>,
-  timeoutMs: number,
-  logger: Logger,
-): Promise<T | null> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timed out')), timeoutMs);
-  });
-  try {
-    return await Promise.race([
-      Promise.resolve().then(call).then(r => unwrap(r, name)),
-      deadline,
-    ]);
-  } catch (e) {
-    logger.log(`[history] ${name} unavailable: ${(e as Error).message}`);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 export const recordLookup = async (
   deps: LookupHistoryDeps,
   word: string,
@@ -106,7 +80,7 @@ export const recordLookup = async (
     contextTimeoutMs = 3000,
   } = deps;
   const ctx = <T>(name: string, call: () => Promise<APIResponse<T>>) =>
-    context(name, call, contextTimeoutMs, logger);
+    callWithDeadline('history', name, call, contextTimeoutMs, logger);
   try {
     const [path, page] = await Promise.all([
       ctx('getCurrentFilePath', () => comm.getCurrentFilePath()),

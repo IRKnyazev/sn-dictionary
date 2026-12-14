@@ -125,6 +125,32 @@ export const popupStyles = StyleSheet.create({
     color: '#555555',
     fontStyle: 'italic',
   },
+  // "Did you mean": a label then tappable words, wrapping.
+  suggestRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  suggestLabel: {
+    fontSize: 16,
+    color: '#000000',
+    marginRight: 8,
+    marginBottom: 6,
+  },
+  suggestChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    marginRight: 8,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#000000',
+    borderRadius: 14,
+  },
+  suggestChipLabel: {
+    fontSize: 16,
+    color: '#000000',
+  },
   loading: {
     fontSize: 16,
     color: '#555555',
@@ -446,6 +472,73 @@ export const popupStyles = StyleSheet.create({
   },
   removeButtonLabel: {
     fontSize: 14,
+    color: '#000000',
+  },
+  // Word-form chip on each dictionary row (EN / PT / Off): a small
+  // bordered tap target, left of the move arrows.
+  dictFormsChip: {
+    minWidth: 40,
+    height: 32,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: '#000000',
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dictFormsLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  // Every book / This folder: two chips, the chosen one filled black.
+  settingsScopeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 8,
+  },
+  settingsScopeChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: '#000000',
+    borderRadius: 16,
+    maxWidth: '100%',
+  },
+  settingsScopeChipOn: {
+    backgroundColor: '#000000',
+  },
+  settingsScopeLabel: {
+    fontSize: 15,
+    color: '#000000',
+  },
+  settingsScopeLabelOn: {
+    color: '#FFFFFF',
+  },
+  // Note types: the rename / new-type field shares a row with buttons.
+  typeRenameInput: {
+    flex: 1,
+    marginRight: 8,
+  },
+  typeHiddenLabel: {
+    marginRight: 8,
+    alignSelf: 'center',
+  },
+  // A bordered text button on its own line inside a section.
+  settingsInlineButton: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    marginBottom: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#000000',
+    borderRadius: 4,
+  },
+  settingsInlineButtonLabel: {
+    fontSize: 15,
     color: '#000000',
   },
   // The all-disabled warning banner (F3-FR5).

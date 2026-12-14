@@ -1,3 +1,5 @@
+import type {Note} from './notes/types';
+
 // Gesture-agnostic lookup contract. Two layers:
 //
 // - DictSource: a single dictionary backend (StarDict, future CSV /
@@ -46,6 +48,10 @@ export type DictEntry = {
   // its format. word / definition / format above are always the FIRST
   // part's, so a consumer that reads only those sees the first entry.
   parts?: ReadonlyArray<EntryPart>;
+  // The user's own notes this key reached (ADR-0013), only on the User
+  // source's hit: summary, nicknames, type, series and trail, so the
+  // popup renders and edits them without another query.
+  notes?: ReadonlyArray<Note>;
 };
 
 // One source's contribution to the result. `source` is the name of
@@ -109,4 +115,24 @@ export interface DictSource {
   // 'ready' — nothing to warm up.
   prime?(): Promise<void>;
   status?(): DictSourceStatus;
+  // Optional batch probe for the Portuguese fallback: which of these
+  // lookup keys (already folded with normalizeKey) have an entry or an
+  // alias here. One query for many guesses (accent-free spellings
+  // expand to dozens), so a source without it gets the guesses one
+  // lookup at a time, and no accent guesses.
+  existingKeys?(keys: string[]): Promise<string[]>;
+  // Optional "did you mean" probe: headwords whose lookup key starts
+  // with `prefix` and is between minLength and maxLength characters
+  // long, at most `limit` of them, in key order.
+  nearWords?(query: NearWordsQuery): Promise<NearWord[]>;
 }
+
+export type NearWordsQuery = {
+  prefix: string;
+  minLength: number;
+  maxLength: number;
+  limit: number;
+};
+
+// A headword as stored (`word`) with its folded lookup key.
+export type NearWord = {key: string; word: string};

@@ -620,42 +620,6 @@ function Build-AndroidApk {
     # only. Run buildPlugin.sh on macOS/Linux (or WSL) for a native build.
     Write-ColorOutput 'Native (SQLite) builds are not supported via buildPlugin.ps1 — use buildPlugin.sh (Gradle/NDK + base.db asset staging).' 'Red'
     return $false
-
-    $androidDir = Join-Path $ProjectRoot 'android'
-    if (-not (Test-Path $androidDir)) {
-        Write-ColorOutput 'android directory not found' 'Red'
-        return $false
-    }
-
-    Write-ColorOutput 'Running gradle task: buildCustomApkDebug...' 'Blue'
-
-    $currentDir = Get-Location
-    try {
-        Set-Location $androidDir
-
-        $gradlewPath = Join-Path $androidDir 'gradlew.bat'
-        if (Test-Path $gradlewPath) {
-            $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'gradlew.bat', 'buildCustomApkDebug' -Wait -PassThru -NoNewWindow
-        }
-        elseif (Get-Command 'gradle' -ErrorAction SilentlyContinue) {
-            $proc = Start-Process -FilePath 'gradle' -ArgumentList 'buildCustomApkDebug' -Wait -PassThru -NoNewWindow
-        }
-        else {
-            Write-ColorOutput 'gradle/gradlew not found' 'Red'
-            return $false
-        }
-
-        if ($proc.ExitCode -eq 0) {
-            Write-ColorOutput 'APK build succeeded' 'Green'
-            return $true
-        } else {
-            Write-ColorOutput 'APK build failed' 'Red'
-            return $false
-        }
-    }
-    finally {
-        Set-Location $currentDir
-    }
 }
 
 <#
@@ -914,7 +878,11 @@ function Main {
             $apkCopied = Copy-ApkAndUpdateConfig -ProjectRoot $projectRoot -BuildGeneratedDir $buildGeneratedDir -BuildGeneratedConfigFile $buildGeneratedConfigFile
             if (-not $apkCopied) { Write-ColorOutput 'Failed to copy APK or update configuration' 'Red' }
         } else {
-            Write-ColorOutput 'Gradle build failed, skipping APK copy and configuration update' 'Red'
+            # Without app.npk the .snplg can't open its SQLite dictionaries on
+            # the device, so stop here rather than package a plugin that
+            # won't work. Build with buildPlugin.sh (macOS, Linux or WSL).
+            Write-ColorOutput 'Native build unavailable here — no .snplg written. Run ./buildPlugin.sh on macOS, Linux or WSL.' 'Red'
+            exit 1
         }
     }
     else {

@@ -16,7 +16,7 @@ const buildDeps = (
 ): DocDefineDeps => {
   const lookupResult: LookupResult = {
     queriedFor: 'hello',
-    hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting'}}],
+    hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting', format: 'plain' as const}}],
     loading: [],
   };
   return {
@@ -140,7 +140,7 @@ describe('onDocSelectDefine', () => {
     };
     const finalSnapshot: LookupResult = {
       queriedFor: 'hello',
-      hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting'}}],
+      hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'a greeting', format: 'plain' as const}}],
       loading: [],
     };
     const lookup = jest.fn(

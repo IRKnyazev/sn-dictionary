@@ -8,7 +8,7 @@ const stubSource = (
   name,
   lookup: jest.fn(async (word: string): Promise<DictEntry | null> => {
     const def = table[word.toLowerCase()];
-    return def ? {word, definition: def} : null;
+    return def ? {word, definition: def, format: 'plain' as const} : null;
   }),
 });
 
@@ -44,8 +44,8 @@ describe('createMultiDictLookup', () => {
     const lookup = createMultiDictLookup([a, b]);
     const result = await lookup.lookup('apple');
     expect(result.hits).toEqual([
-      {source: 'A', entry: {word: 'apple', definition: 'a fruit (A)'}},
-      {source: 'B', entry: {word: 'apple', definition: 'a fruit (B)'}},
+      {source: 'A', entry: {word: 'apple', definition: 'a fruit (A)', format: 'plain'}},
+      {source: 'B', entry: {word: 'apple', definition: 'a fruit (B)', format: 'plain'}},
     ]);
     expect(result.loading).toEqual([]);
   });
@@ -59,7 +59,7 @@ describe('createMultiDictLookup', () => {
         () =>
           new Promise(resolve =>
             setTimeout(
-              () => resolve({word: 'apple', definition: 'a-slow'}),
+              () => resolve({word: 'apple', definition: 'a-slow', format: 'plain' as const}),
               25,
             ),
           ),
@@ -67,7 +67,7 @@ describe('createMultiDictLookup', () => {
     };
     const b: DictSource = {
       name: 'B',
-      lookup: jest.fn(async () => ({word: 'apple', definition: 'b-fast'})),
+      lookup: jest.fn(async () => ({word: 'apple', definition: 'b-fast', format: 'plain' as const})),
     };
     const lookup = createMultiDictLookup([a, b]);
     const result = await lookup.lookup('apple');
@@ -105,7 +105,7 @@ describe('createMultiDictLookup', () => {
     const lookup = createMultiDictLookup([broken, fallback], {warn});
     const result = await lookup.lookup('apple');
     expect(result.hits).toEqual([
-      {source: 'B', entry: {word: 'apple', definition: 'fruit'}},
+      {source: 'B', entry: {word: 'apple', definition: 'fruit', format: 'plain'}},
     ]);
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(/source "broken" threw: disk gone/),
@@ -175,7 +175,7 @@ describe('createMultiDictLookup', () => {
     // its start (the base), not the late-arriving prepends. Hits and
     // sources.length stay aligned; no undefined entries leak through.
     expect(result.hits).toEqual([
-      {source: 'Base', entry: {word: 'apple', definition: 'fruit (base)'}},
+      {source: 'Base', entry: {word: 'apple', definition: 'fruit (base)', format: 'plain'}},
     ]);
     for (const hit of result.hits) {
       expect(hit.entry).toBeDefined();
@@ -211,7 +211,7 @@ describe('createMultiDictLookup', () => {
           () =>
             new Promise(resolve =>
               setTimeout(
-                () => resolve({word: 'apple', definition: 'a-slow'}),
+                () => resolve({word: 'apple', definition: 'a-slow', format: 'plain' as const}),
                 15,
               ),
             ),
@@ -219,7 +219,7 @@ describe('createMultiDictLookup', () => {
       };
       const b: DictSource = {
         name: 'B',
-        lookup: jest.fn(async () => ({word: 'apple', definition: 'b-fast'})),
+        lookup: jest.fn(async () => ({word: 'apple', definition: 'b-fast', format: 'plain' as const})),
       };
       const lookup = createMultiDictLookup([a, b]);
       const updates: LookupResult[] = [];
@@ -372,7 +372,7 @@ describe('createMultiDictLookup', () => {
         lookup: jest.fn(async () => ({
           word: 'apple',
           definition: 'fruit',
-          format: 'plain',
+          format: 'plain' as const,
         })),
       };
       const fallback = stubSource('B', {apple: 'fruit (B)'});

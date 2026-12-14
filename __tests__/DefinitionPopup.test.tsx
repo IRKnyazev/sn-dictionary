@@ -544,11 +544,11 @@ describe('DefinitionPopup', () => {
           hits: [
             {
               source: 'medical-en',
-              entry: {word: 'apple', definition: 'a pomaceous fruit (medical)'},
+              entry: {word: 'apple', definition: 'a pomaceous fruit (medical)', format: 'plain' as const},
             },
             {
               source: 'WordNet',
-              entry: {word: 'apple', definition: 'an edible fruit (WordNet)'},
+              entry: {word: 'apple', definition: 'an edible fruit (WordNet)', format: 'plain' as const},
             },
           ],
           loading: [],
@@ -575,11 +575,11 @@ describe('DefinitionPopup', () => {
         hits: [
           {
             source: 'a',
-            entry: {word: 'CustomCanonical', definition: 'def-a'},
+            entry: {word: 'CustomCanonical', definition: 'def-a', format: 'plain' as const},
           },
           {
             source: 'b',
-            entry: {word: 'WordNetCanonical', definition: 'def-b'},
+            entry: {word: 'WordNetCanonical', definition: 'def-b', format: 'plain' as const},
           },
         ],
         loading: [],
@@ -963,7 +963,7 @@ describe('DefinitionPopup — Definition/Thesaurus toggle', () => {
     const tree = renderPopup();
     act(() => showDefinition(wordnetHit('happy', 'feeling joy')));
 
-    const press = label =>
+    const press = (label: string) =>
       tree.root
         .findAll(n => n.props.accessibilityLabel === label && n.props.onPress)[0]
         .props.onPress();
@@ -2862,7 +2862,7 @@ const fireToolDown = (tree: ReactTestRenderer, toolType: string): void => {
 const pressBackdrop = (tree: ReactTestRenderer): void => {
   const layer = tree.root.find(
     n =>
-      n.type === 'Pressable' &&
+      (n.type as string) === 'Pressable' &&
       n.props.style &&
       n.props.style.flex === 1,
   );
@@ -3150,7 +3150,7 @@ const flattenStyle = (s: unknown): Record<string, unknown> => {
 const findCardStyle = (tree: ReactTestRenderer): Record<string, unknown> => {
   const card = tree.root.findAll(
     n =>
-      n.type === 'View' &&
+      (n.type as string) === 'View' &&
       flattenStyle(n.props.style).backgroundColor === '#ffffff',
   );
   expect(card).toHaveLength(1);
@@ -3159,7 +3159,7 @@ const findCardStyle = (tree: ReactTestRenderer): Record<string, unknown> => {
 
 // The scrolling body. Only one ScrollView renders in the result kind.
 const findBodyStyle = (tree: ReactTestRenderer): Record<string, unknown> =>
-  flattenStyle(tree.root.findAll(n => n.type === 'ScrollView')[0].props.style);
+  flattenStyle(tree.root.findAll(n => (n.type as string) === 'ScrollView')[0].props.style);
 
 const tryFindMaxBtn = (
   tree: ReactTestRenderer,
@@ -3175,8 +3175,11 @@ const findMaxBtn = (
   label: 'Maximize window' | 'Restore window',
 ) => tryFindMaxBtn(tree, label)[0];
 
-const maximize = (tree: ReactTestRenderer): void =>
-  act(() => findMaxBtn(tree, 'Maximize window').props.onPress());
+const maximize = (tree: ReactTestRenderer): void => {
+  act(() => {
+    findMaxBtn(tree, 'Maximize window').props.onPress();
+  });
+};
 
 describe('DefinitionPopup — maximize toggle', () => {
   test('the result header renders the toggle, in the Normal state', () => {
@@ -3699,7 +3702,7 @@ const findLevelLabel = (tree: ReactTestRenderer): string => {
   const slot = tree.root.findAll(
     n => n.props.style === popupStyles.fontSizeIndicator,
   )[0];
-  return String(slot.findAll(n => n.type === 'Text')[0].props.children);
+  return String(slot.findAll(n => (n.type as string) === 'Text')[0].props.children);
 };
 
 const LEVEL_LABELS = ['S', 'M', 'L', 'XL', '2X'];
@@ -3744,7 +3747,7 @@ describe('DefinitionPopup — five font levels', () => {
         n => n.props.style === popupStyles.fontSizeIndicator,
       );
       expect(slot).toHaveLength(1);
-      expect(slot[0].findAll(n => n.type === 'Text')).toHaveLength(1);
+      expect(slot[0].findAll(n => (n.type as string) === 'Text')).toHaveLength(1);
       // Character count as a PROXY for width — it is not a measurement.
       // Two narrow capitals fit with ~10dp to spare, three ('XXL') fill
       // the box exactly; but 'WW' is also two characters and would
@@ -3959,5 +3962,213 @@ describe('DefinitionPopup — the WordNet and FVDP body paths scale too', () => 
       expect(label.fontSize).toBe(14 * scale);
       expect(label.lineHeight).toBe(20 * scale);
     });
+  });
+});
+
+describe('DefinitionPopup — word forms and folder lists', () => {
+  const FOLDER = '/storage/emulated/0/Document/Livros';
+  const withForms = (pref: DictPref, forms: DictPref['forms']): DictPref => ({...pref, forms});
+  const mainList = [
+    withForms(dictPref('Dicionário', true, 0, true), 'pt'),
+    withForms(dictPref('WordNet', true, 1), 'en'),
+  ];
+  const folderList = [
+    withForms(dictPref('Dicionário', true, 0, true), 'pt'),
+    withForms(dictPref('WordNet', false, 1), 'en'),
+  ];
+  const scopedActions = (over: Partial<PopupActions> = {}): PopupActions & {
+    listDictPrefs: jest.Mock;
+    setDictPrefs: jest.Mock;
+    clearFolderDicts: jest.Mock;
+  } =>
+    ({
+      ...dictManagerActions(mainList),
+      listDictPrefs: jest.fn(async (folder?: string) => (folder === undefined ? mainList : folderList)),
+      setDictPrefs: jest.fn(async () => undefined),
+      dictScope: async () => ({folder: FOLDER, own: true}),
+      clearFolderDicts: jest.fn(async () => undefined),
+      ...over,
+    }) as never;
+
+  test('the forms chip cycles EN -> PT -> Off and is saved with the list', async () => {
+    const actions = scopedActions({dictScope: undefined});
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    expect(actions.listDictPrefs).toHaveBeenCalledWith();
+    expect(collectText(tree)).toContain('EN / PT / Off');
+    await act(async () => findByLabel(tree, 'Word forms: WordNet: English')[0].props.onPress());
+    expect(findByLabel(tree, 'Word forms: WordNet: Portuguese')).toHaveLength(1);
+    await act(async () => findByLabel(tree, 'Word forms: WordNet: Portuguese')[0].props.onPress());
+    expect(findByLabel(tree, 'Word forms: WordNet: none')).toHaveLength(1);
+    await act(async () => findByLabel(tree, 'Save')[0].props.onPress());
+    expect(actions.setDictPrefs).toHaveBeenCalledTimes(1);
+    expect(actions.setDictPrefs.mock.calls[0]).toHaveLength(1);
+    expect((actions.setDictPrefs.mock.calls[0][0] as DictPref[])[1].forms).toBe('off');
+    // No scope from the engine: no chips.
+    expect(collectText(tree)).not.toContain('Every book');
+  });
+
+  test('a row without forms has no chip and no hint', async () => {
+    setPopupActions(dictManagerActions([dictPref('WordNet', true, 0)]));
+    const tree = renderPopup();
+    await openSettings(tree);
+    expect(collectText(tree)).not.toContain('EN / PT / Off');
+    expect(findByLabel(tree, 'Word forms: WordNet: English')).toHaveLength(0);
+  });
+
+  test('a folder with its own list opens on it; saving writes to the folder', async () => {
+    const actions = scopedActions();
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    expect(actions.listDictPrefs).toHaveBeenCalledWith(FOLDER);
+    const text = collectText(tree);
+    expect(text).toContain('Every book');
+    expect(text).toContain('This folder: Livros');
+    expect(findByLabel(tree, 'Enable: WordNet')).toHaveLength(1);
+    await act(async () => findByLabel(tree, 'Enable: WordNet')[0].props.onPress());
+    // Unsaved edits lock the scope chips.
+    await act(async () => findByLabel(tree, 'Every book')[0].props.onPress());
+    expect(findByLabel(tree, 'Disable: WordNet')).toHaveLength(1);
+    await act(async () => findByLabel(tree, 'Save')[0].props.onPress());
+    expect(actions.setDictPrefs).toHaveBeenCalledWith(expect.any(Array), FOLDER);
+  });
+
+  test('switching to Every book shows the main list; back to the folder', async () => {
+    const actions = scopedActions();
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    await act(async () => findByLabel(tree, 'Every book')[0].props.onPress());
+    await flush();
+    expect(findByLabel(tree, 'Disable: WordNet')).toHaveLength(1);
+    expect(collectText(tree)).not.toContain('Use the main list in this folder');
+    // Tapping the chosen chip again does nothing.
+    await act(async () => findByLabel(tree, 'Every book')[0].props.onPress());
+    await act(async () => findByLabel(tree, 'This folder: Livros')[0].props.onPress());
+    await flush();
+    expect(findByLabel(tree, 'Enable: WordNet')).toHaveLength(1);
+  });
+
+  test('a folder without its own list: hint, and saving gives it one', async () => {
+    const actions = scopedActions({dictScope: async () => ({folder: FOLDER, own: false})});
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    expect(actions.listDictPrefs).toHaveBeenCalledWith();
+    await act(async () => findByLabel(tree, 'This folder: Livros')[0].props.onPress());
+    await flush();
+    expect(collectText(tree)).toContain('Books in this folder use the main list');
+    await act(async () => findByLabel(tree, 'Disable: Dicionário')[0].props.onPress());
+    await act(async () => findByLabel(tree, 'Save')[0].props.onPress());
+    await flush();
+    expect(actions.setDictPrefs).toHaveBeenCalledWith(expect.any(Array), FOLDER);
+    expect(collectText(tree)).not.toContain('Books in this folder use the main list');
+    expect(findByLabel(tree, 'Use the main list in this folder')).toHaveLength(1);
+  });
+
+  test('Use the main list drops the folder list and shows the main one', async () => {
+    const actions = scopedActions();
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    await act(async () => findByLabel(tree, 'Use the main list in this folder')[0].props.onPress());
+    await flush();
+    expect(actions.clearFolderDicts).toHaveBeenCalledWith(FOLDER);
+    expect(findByLabel(tree, 'Disable: WordNet')).toHaveLength(1);
+    expect(findByLabel(tree, 'Use the main list in this folder')).toHaveLength(0);
+  });
+
+  test('a failing clear keeps the folder list', async () => {
+    const actions = scopedActions({
+      clearFolderDicts: jest.fn(async () => {
+        throw new Error('disk');
+      }),
+    });
+    setPopupActions(actions);
+    const tree = renderPopup();
+    await openSettings(tree);
+    await act(async () => findByLabel(tree, 'Use the main list in this folder')[0].props.onPress());
+    await flush();
+    expect(findByLabel(tree, 'Use the main list in this folder')).toHaveLength(1);
+  });
+
+  test('a failing scope read falls back to the main list; no folder, no chips', async () => {
+    const failing = scopedActions({
+      dictScope: async () => {
+        throw new Error('bridge');
+      },
+    });
+    setPopupActions(failing);
+    let tree = renderPopup();
+    await openSettings(tree);
+    expect(failing.listDictPrefs).toHaveBeenCalledWith();
+    expect(collectText(tree)).not.toContain('Every book');
+    act(() => tree.unmount());
+    const noBook = scopedActions({dictScope: async () => ({folder: null, own: false})});
+    setPopupActions(noBook);
+    tree = renderPopup();
+    await openSettings(tree);
+    expect(collectText(tree)).not.toContain('Every book');
+  });
+});
+
+describe('DefinitionPopup — did you mean', () => {
+  const missed = (word: string): LookupResult => ({queriedFor: word, hits: [], loading: []});
+
+  test('offers close words under a miss; a tap looks one up', async () => {
+    const relookup = jest.fn(async () => undefined);
+    const suggestWords = jest.fn(async () => ['house', 'horse']);
+    setPopupActions({...fakeActions(async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}})), relookup, suggestWords});
+    const tree = renderPopup();
+    act(() => showDefinition(missed('housr')));
+    await flush();
+    expect(suggestWords).toHaveBeenCalledWith('housr');
+    expect(collectText(tree)).toContain('Did you mean:');
+    await act(async () => findByLabel(tree, 'Look up: horse')[0].props.onPress());
+    expect(relookup).toHaveBeenCalledWith('horse');
+  });
+
+  test('nothing while loading, on a hit, without the action, or when it fails', async () => {
+    const suggestWords = jest.fn(async () => ['house']);
+    setPopupActions({...fakeActions(async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}})), suggestWords});
+    const tree = renderPopup();
+    act(() => showDefinition({queriedFor: 'housr', hits: [], loading: ['WordNet']}));
+    await flush();
+    act(() => showDefinition(found('WordNet', 'hello', 'a greeting')));
+    await flush();
+    expect(suggestWords).not.toHaveBeenCalled();
+    expect(collectText(tree)).not.toContain('Did you mean:');
+
+    setPopupActions(fakeActions(async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}})));
+    act(() => showDefinition(missed('zzzz')));
+    await flush();
+    expect(collectText(tree)).not.toContain('Did you mean:');
+
+    const failing = jest.fn(async () => {
+      throw new Error('closed');
+    });
+    setPopupActions({...fakeActions(async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}})), suggestWords: failing});
+    act(() => showDefinition(missed('qqqq')));
+    await flush();
+    expect(failing).toHaveBeenCalled();
+    expect(collectText(tree)).not.toContain('Did you mean:');
+  });
+
+  test('a late answer for an old miss is dropped', async () => {
+    let resolveOld: (words: string[]) => void = () => undefined;
+    const suggestWords = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise<string[]>(resolve => (resolveOld = resolve)))
+      .mockImplementation(async () => []);
+    setPopupActions({...fakeActions(async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}})), suggestWords});
+    const tree = renderPopup();
+    act(() => showDefinition(missed('housr')));
+    await flush();
+    act(() => showDefinition(missed('dragn')));
+    await flush();
+    await act(async () => resolveOld(['house']));
+    expect(collectText(tree)).not.toContain('Did you mean:');
   });
 });

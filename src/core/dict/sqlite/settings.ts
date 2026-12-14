@@ -15,6 +15,7 @@
 // each statement autocommits and no multi-statement transaction survives.
 
 import type {SqliteDb} from './db';
+import type {WordForms} from '../dictProfiles';
 import {
   CREATE_APP_SETTINGS_TABLE,
   CREATE_DICT_PREFS_TABLE,
@@ -40,6 +41,10 @@ export type DictPref = {
   enabled: boolean;
   sortOrder: number;
   removable: boolean;
+  // Which word-form guesses reach this dictionary (dictProfiles). Not a
+  // dict_prefs column: the runtime fills it on read and stores it in
+  // app_settings on save. Absent means "leave as it is".
+  forms?: WordForms;
 };
 
 // F5 — one DB in the export set: a human `label` (source name) + the

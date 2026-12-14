@@ -11,7 +11,21 @@
 
 import type {DictLookup, DictSource} from '../../lookup';
 import {createMultiDictLookup} from '../multiDictLookup';
+import {withLookupFallback, type FormsRound} from '../fallbackLookup';
+import {suggestNearWords} from '../suggestWords';
+import {
+  DICT_FORMS_KEY,
+  FOLDER_DICTS_KEY,
+  defaultWordForms,
+  folderOf,
+  parseFolderDicts,
+  parseWordForms,
+  serializeFolderDicts,
+  type WordForms,
+} from '../dictProfiles';
 import {createSqliteDictSource} from './sqliteDictSource';
+import {createNotesSource} from './notesSource';
+import {migrateNotes} from './notes';
 import type {OpenSqliteDb, SqliteDb} from './db';
 import {runAdditiveColumnMigration} from './db';
 import type {ProvisionPorts} from './provision';
@@ -28,11 +42,13 @@ import {refreshTargetFilename, slugForName} from './importSidecar';
 import {ensureImportsTable} from './importAudit';
 import {
   ensureSettingsTables,
+  getAppSetting,
   getKeepSources,
   hasKeepSourcesSetting,
   mergeDictPrefs,
   readDictPrefs,
   removeDictPref,
+  setAppSetting,
   setDictPrefs,
   setKeepSources,
   type DeleteResult,
@@ -150,6 +166,10 @@ export interface BootstrapPorts {
   // import to dispatch — never mid-import on the detached path. Returns
   // true=keep, false=delete. Optional: absent / throwing -> default KEEP.
   promptKeepDelete?(): Promise<boolean>;
+  // ADR-0013 — the open book's full path, so the notes source shows only
+  // the glossaries of that book's series (and General). Optional: absent
+  // or null means General only.
+  currentBook?(): Promise<string | null>;
 }
 
 export interface RuntimeHandle {
@@ -166,6 +186,10 @@ export interface RuntimeHandle {
   allSources: DictSource[];
   baseDb: SqliteDb;
   userDb: SqliteDb | null;
+  // ADR-0013 — true once user.db carries the notes tables. False (with a
+  // working user.db) means the migration failed: saved words still show,
+  // read-only, and the note actions report a failed save.
+  notesReady: boolean;
   // Resolves when the DETACHED sideload imports finish (the un-awaited
   // Promise.all of step 7). bootstrap returns before this settles —
   // the lookup is usable for base/user/already-imported immediately;
@@ -188,8 +212,22 @@ export interface RuntimeHandle {
   // `allSources` — so a toggle/reorder takes effect on the next lookup
   // with no reload. Both degrade with a null user.db (read -> natural
   // defaults; write -> no persist, but the live array still recomputes).
-  listDictPrefs(): Promise<DictPref[]>;
-  setDictPrefs(prefs: DictPref[]): Promise<void>;
+  //
+  // With a `folder`, both work on that folder's own list instead (see
+  // dictProfiles): listing a folder without one gives the main list,
+  // saving creates it, and the live `sources` are left alone (a folder
+  // list is derived per lookup). Each row carries the dictionary's word
+  // forms; saving stores any change to them, whatever the scope.
+  listDictPrefs(folder?: string): Promise<DictPref[]>;
+  setDictPrefs(prefs: DictPref[], folder?: string): Promise<void>;
+  // The folder of the book open now (null outside a book or without
+  // currentBook) and whether it has its own list.
+  dictScope(): Promise<{folder: string | null; own: boolean}>;
+  // Drop a folder's own list; its books use the main list again.
+  clearFolderDicts(folder: string): Promise<void>;
+  // "Did you mean": up to five headwords close to `text` in the
+  // dictionaries the lookup would use now (see suggestWords).
+  suggestWords(text: string): Promise<string[]>;
   // F7 — fully delete ONE imported dict by its dict_prefs key: splice it
   // out of the LIVE `allSources`/`sources` (+ `sourceLang` + the imported
   // registry) BEFORE closing its slug handle (so no in-flight lookup races
@@ -301,10 +339,28 @@ export const bootstrap = async (
     userDb = null;
   }
 
+  // Notes (ADR-0013): glossaries, nicknames and the trail. A failure
+  // here keeps user.db (imports and settings still work) and falls back to
+  // the plain read-only User source.
+  let notesReady = false;
+  if (userDb !== null) {
+    try {
+      await migrateNotes(userDb, undefined, logger);
+      notesReady = true;
+    } catch (e) {
+      logger?.warn(
+        `[bootstrap] notes unavailable (${(e as Error).message}) — saved words are read-only`,
+      );
+    }
+  }
+  const currentBook = async (): Promise<string | null> =>
+    ports.currentBook === undefined ? null : ports.currentBook();
   const userSource =
-    userDb !== null
-      ? createSqliteDictSource({name: 'User', openDb: async () => userDb as SqliteDb})
-      : null;
+    userDb === null
+      ? null
+      : notesReady
+        ? createNotesSource({db: userDb, currentBook})
+        : createSqliteDictSource({name: 'User', openDb: async () => userDb as SqliteDb});
 
   // 4. Reconcile descriptors against audit rows (only if user.db is up).
   //    F4: resolve keepSources + probe slug-DB health FIRST so the PURE
@@ -467,17 +523,22 @@ export const bootstrap = async (
   // live source object (and close/unlink its slug). base/User are never
   // added (non-removable — INV5).
   const imported = new Map<DictSource, ImportedSourceRecord>();
+  // Default word forms per prefKey (dictProfiles.defaultWordForms):
+  // built-in sources English, imports by language.
+  const formsDefaults = new Map<string, WordForms>();
   const register = (
     source: DictSource,
     lang: string,
     removable: boolean,
   ): void => {
     allSources.push(source);
+    const prefKey = dictPrefKey(source.name, lang, removable);
     identities.set(source, {
       name: source.name,
-      prefKey: dictPrefKey(source.name, lang, removable),
+      prefKey,
       removable,
     });
+    formsDefaults.set(prefKey, defaultWordForms(lang, !removable));
   };
   if (userSource !== null) {
     register(userSource, 'und', false);
@@ -502,7 +563,88 @@ export const bootstrap = async (
   let persistedPrefs: DictPref[] = await readDictPrefs(userDb);
   const sources: DictSource[] = [];
   deriveLiveSources(sources, allSources, identities, persistedPrefs);
-  const lookup = createMultiDictLookup(sources, logger);
+
+  // Word forms per dictionary and per-folder lists (dictProfiles). Both
+  // live in app_settings; a degraded user.db reads as nothing set.
+  let formsOverrides: Record<string, WordForms> = parseWordForms(
+    await getAppSetting(userDb, DICT_FORMS_KEY).catch(() => null),
+  );
+  let folderLists: Record<string, DictPref[]> = parseFolderDicts(
+    await getAppSetting(userDb, FOLDER_DICTS_KEY).catch(() => null),
+  );
+  const prefKeyOf = (source: DictSource): string =>
+    identities.get(source)?.prefKey ?? source.name;
+  const formsOf = (prefKey: string): WordForms =>
+    formsOverrides[prefKey] ?? formsDefaults.get(prefKey) ?? 'off';
+
+  // The sources for a folder: its own list when it has one, else the
+  // live main list.
+  const sourcesFor = (folder: string | null): DictSource[] => {
+    const own = folder === null ? undefined : folderLists[folder];
+    if (own === undefined) {
+      return sources;
+    }
+    const list: DictSource[] = [];
+    deriveLiveSources(list, allSources, identities, own);
+    return list;
+  };
+  const bookFolder = async (): Promise<string | null> => {
+    try {
+      return folderOf(await currentBook());
+    } catch {
+      return null;
+    }
+  };
+  // Only ask which book is open when some folder has a list.
+  const activeSources = async (): Promise<DictSource[]> =>
+    Object.keys(folderLists).length === 0 ? sources : sourcesFor(await bookFolder());
+
+  // One fallback round per language with dictionaries set to it, in the
+  // order the language's first dictionary appears in the list.
+  const roundsFor = (list: DictSource[]): FormsRound[] => {
+    const byForms = new Map<'en' | 'pt', DictSource[]>();
+    for (const source of list) {
+      const forms = formsOf(prefKeyOf(source));
+      if (forms !== 'off') {
+        byForms.set(forms, [...(byForms.get(forms) ?? []), source]);
+      }
+    }
+    return [...byForms.entries()].map(([forms, group]): FormsRound => {
+      const probes = group.filter(source => source.existingKeys !== undefined);
+      return {
+        forms,
+        lookup: createMultiDictLookup(group, logger),
+        ...(probes.length > 0 && {
+          existingKeys: async (keys: string[]): Promise<Set<string>> => {
+            const found = await Promise.all(
+              probes.map(source =>
+                (source.existingKeys as (k: string[]) => Promise<string[]>)(keys).catch(
+                  (e: Error) => {
+                    logger?.warn(`[lookup] key probe on "${source.name}" threw: ${e.message}`);
+                    return [] as string[];
+                  },
+                ),
+              ),
+            );
+            return new Set(found.flat());
+          },
+        }),
+      };
+    });
+  };
+
+  // Exact lookup first over the dictionaries for the open book's folder;
+  // on a miss, retry without punctuation or possessive, then each
+  // language's word-form guesses in its own dictionaries (fallbackLookup).
+  const lookup: DictLookup = {
+    async lookup(text, onUpdate) {
+      const list = await activeSources();
+      return withLookupFallback(
+        createMultiDictLookup(list, logger),
+        roundsFor(list),
+      ).lookup(text, onUpdate);
+    },
+  };
 
   // LIVE source -> language map (see RuntimeHandle.sourceLang). Seed the
   // base (WordNet = 'en'), the user source ('und' — user entries are
@@ -610,6 +752,7 @@ export const bootstrap = async (
               prefKey,
               removable: true,
             });
+            formsDefaults.set(prefKey, defaultWordForms(lang, false));
             // F7: retain the open handle + slug filename so a delete this
             // session can close + unlink it.
             imported.set(src, {
@@ -676,8 +819,9 @@ export const bootstrap = async (
   // `identities` + `sources`, so `listDictPrefs` reflects detached imports
   // that landed since bootstrap, and `setDictPrefs` recomputes the SAME
   // live `sources` array reference the lookup snapshots.
-  const listDictPrefs = async (): Promise<DictPref[]> => {
-    const persisted = await readDictPrefs(userDb);
+  const listDictPrefs = async (folder?: string): Promise<DictPref[]> => {
+    const own = folder === undefined ? undefined : folderLists[folder];
+    const persisted = own ?? (await readDictPrefs(userDb));
     const identityList = allSources.map(
       source =>
         identities.get(source) ?? {
@@ -686,9 +830,40 @@ export const bootstrap = async (
           removable: false,
         },
     );
-    return mergeDictPrefs(identityList, persisted);
+    return mergeDictPrefs(identityList, persisted).map(pref => ({
+      ...pref,
+      forms: formsOf(pref.prefKey),
+    }));
   };
-  const applyDictPrefs = async (prefs: DictPref[]): Promise<void> => {
+  // Store word-form choices that differ from the default (and drop those
+  // set back to it).
+  const saveForms = async (prefs: DictPref[]): Promise<void> => {
+    const next = {...formsOverrides};
+    for (const pref of prefs) {
+      if (pref.forms === undefined) {
+        continue;
+      }
+      if (pref.forms === (formsDefaults.get(pref.prefKey) ?? 'off')) {
+        delete next[pref.prefKey];
+      } else {
+        next[pref.prefKey] = pref.forms;
+      }
+    }
+    if (JSON.stringify(next) !== JSON.stringify(formsOverrides)) {
+      await setAppSetting(userDb, DICT_FORMS_KEY, JSON.stringify(next), logger);
+      formsOverrides = next;
+    }
+  };
+  const saveFolderLists = async (next: Record<string, DictPref[]>): Promise<void> => {
+    await setAppSetting(userDb, FOLDER_DICTS_KEY, serializeFolderDicts(next), logger);
+    folderLists = next;
+  };
+  const applyDictPrefs = async (prefs: DictPref[], folder?: string): Promise<void> => {
+    await saveForms(prefs);
+    if (folder !== undefined) {
+      await saveFolderLists({...folderLists, [folder]: prefs});
+      return;
+    }
     await setDictPrefs(userDb, prefs, logger);
     // Keep the bootstrap-captured snapshot in sync so a LATER detached
     // import recomputes against the user's current ordering, not the
@@ -696,6 +871,20 @@ export const bootstrap = async (
     persistedPrefs = prefs;
     deriveLiveSources(sources, allSources, identities, persistedPrefs);
   };
+  const dictScope = async (): Promise<{folder: string | null; own: boolean}> => {
+    const folder = await bookFolder();
+    return {folder, own: folder !== null && folderLists[folder] !== undefined};
+  };
+  const clearFolderDicts = async (folder: string): Promise<void> => {
+    if (folderLists[folder] === undefined) {
+      return;
+    }
+    const next = {...folderLists};
+    delete next[folder];
+    await saveFolderLists(next);
+  };
+  const suggestWords = async (text: string): Promise<string[]> =>
+    suggestNearWords(text, await activeSources(), logger);
 
   // F7 — delete ONE imported dict by its dict_prefs key. The order is the
   // whole correctness story (F7-FR3 / EC9):
@@ -936,10 +1125,14 @@ export const bootstrap = async (
     allSources,
     baseDb,
     userDb,
+    notesReady,
     importsSettled,
     sourceLang,
     listDictPrefs,
     setDictPrefs: applyDictPrefs,
+    dictScope,
+    clearFolderDicts,
+    suggestWords,
     deleteImportedDict,
     closeWritable,
   };

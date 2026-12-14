@@ -15,12 +15,15 @@ import {
   getPopupActions,
   hideDefinition,
   shouldDismissOnBackdropTap,
+  showGlossary,
+  showNoteFromGlossary,
   showSettings,
   subscribe,
   type PopupState,
 } from './popupController';
 import {getPenToolObserver} from '../native/penToolObserver';
 import SettingsPanel from './SettingsPanel';
+import GlossaryPanel from './notes/GlossaryPanel';
 import {SourceSection} from './SourceSection';
 import {popupStyles as styles, scaled} from './popupStyles';
 import {t} from '../i18n/i18n';
@@ -31,8 +34,41 @@ import {
   assembleThesaurus,
   type ThesaurusResult,
 } from '../core/dict/sqlite/thesaurusLookup';
+import type {NotesContext} from '../core/notes/noteActions';
+import {NO_PLACE, type Note, type NoteEvent} from '../core/notes/types';
+import {NoteCard} from './notes/NoteCard';
+import {FindPanel} from './notes/FindPanel';
+import {NoteForm} from './notes/NoteForm';
+import {LineForm} from './notes/LineForm';
+import {noteStyles} from './notes/noteStyles';
 
 type Tab = 'definition' | 'thesaurus';
+
+// What the body shows instead of the results while a note is being
+// written (ADR-0013).
+type NoteMode =
+  | {kind: 'new'}
+  | {kind: 'edit'; note: Note}
+  | {kind: 'line'; note: Note}
+  | {kind: 'editLine'; note: Note; event: NoteEvent}
+  // Find in book: the name first, then nicknames.
+  | {kind: 'find'; terms: string[]};
+
+// The reading context when it can't be read: notes show read-only and
+// every later line stays hidden behind Show.
+const NO_NOTES_CONTEXT: NotesContext = {
+  available: false,
+  place: NO_PLACE,
+  bookGlossary: null,
+  suggestion: null,
+  glossaries: [],
+  spoilerShield: true,
+};
+
+// A new note's starting name: the selection without a possessive
+// ("Rand's" -> "Rand").
+export const noteSeedName = (queried: string): string =>
+  queried.trim().replace(/['\u2019][sS]$/, '');
 
 // One headword's fetched-and-assembled thesaurus. Held in popup-local
 // state (the thesaurus is a separate lazy query, never a LookupResult
@@ -135,8 +171,44 @@ export default function DefinitionPopup(): React.JSX.Element {
   const [addHeadword, setAddHeadword] = useState('');
   const [addBody, setAddBody] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
+  // ADR-0013 — the note form/line form in place of the results, and the
+  // reading context (book, page, series, spoiler shield) the notes need.
+  const [noteMode, setNoteMode] = useState<NoteMode | null>(null);
+  const [notesCtx, setNotesCtx] = useState<NotesContext | null>(null);
 
   useEffect(() => subscribe(setState), []);
+
+  // "Did you mean": once a lookup has finished with no hit, ask for close
+  // headwords (actions.suggestWords) and offer them under the not-found
+  // line. Cleared on every new result.
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const missedFor =
+    state.visible &&
+    state.kind === 'result' &&
+    state.result.hits.length === 0 &&
+    (state.result.loading ?? []).length === 0
+      ? state.result.queriedFor
+      : null;
+  useEffect(() => {
+    setSuggestions([]);
+    const suggest = getPopupActions()?.suggestWords;
+    if (missedFor === null || missedFor.trim() === '' || suggest === undefined) {
+      return undefined;
+    }
+    let cancelled = false;
+    suggest(missedFor)
+      .then(words => {
+        if (!cancelled) {
+          setSuggestions(words);
+        }
+      })
+      .catch(() => {
+        // No suggestions; the not-found line stands alone.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missedFor]);
 
   // The word the current result was queried for — the edit field's seed.
   const queriedFor =
@@ -151,7 +223,18 @@ export default function DefinitionPopup(): React.JSX.Element {
     setAddHeadword(queriedFor);
     setAddBody('');
     setAddError(null);
+    setNoteMode(null);
+    setNotesCtx(null);
   }, [queriedFor]);
+
+  // A name picked from the suggestions opens on the new-note form (after
+  // the reset above, which runs first).
+  const startNote = state.visible && state.kind === 'result' && state.startNote === true;
+  useEffect(() => {
+    if (startNote) {
+      setNoteMode({kind: 'new'});
+    }
+  }, [state, startNote]);
 
   // The canonical headword + its primary source for this result. Used
   // to drive the thesaurus fetch and to detect a NEW headword (which
@@ -160,6 +243,59 @@ export default function DefinitionPopup(): React.JSX.Element {
   const headword = resultHits.length > 0 ? resultHits[0].entry.word : '';
   const primarySource = resultHits.length > 0 ? resultHits[0].source : '';
   const primaryHit = resultHits.length > 0 ? resultHits[0] : null;
+
+  // Notes (ADR-0013). The actions are registered once at startup.
+  const noteActions = getPopupActions()?.notes ?? null;
+  const hasNotes = resultHits.some(h => (h.entry.notes?.length ?? 0) > 0);
+  const needNotesCtx = noteActions !== null && (hasNotes || noteMode !== null);
+  // Find in book, offered only in a document with page text (not in a
+  // handwritten note). The answer is kept until the next one arrives so
+  // the buttons don't flicker between lookups.
+  const bookSearch = getPopupActions()?.bookSearch ?? null;
+  const [findable, setFindable] = useState(false);
+  useEffect(() => {
+    if (bookSearch === null || queriedFor === '') {
+      return;
+    }
+    let live = true;
+    bookSearch
+      .canSearch()
+      .then(ok => {
+        if (live) {
+          setFindable(ok);
+        }
+      })
+      .catch(() => {
+        if (live) {
+          setFindable(false);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [bookSearch, queriedFor]);
+  const canFind = bookSearch !== null && findable;
+  useEffect(() => {
+    if (!needNotesCtx || notesCtx !== null || noteActions === null) {
+      return;
+    }
+    let cancelled = false;
+    noteActions
+      .notesContext()
+      .then(ctx => {
+        if (!cancelled) {
+          setNotesCtx(ctx);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNotesCtx(NO_NOTES_CONTEXT);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needNotesCtx, notesCtx, noteActions]);
 
   // Tracks the headword we've already started a thesaurus fetch for, so
   // the fetch effect can gate refetch WITHOUT depending on the
@@ -424,6 +560,54 @@ export default function DefinitionPopup(): React.JSX.Element {
       });
   }, [addHeadword, addBody]);
 
+  // A note opened from the glossary browser (ADR-0013).
+  const fromGlossary = state.visible && state.kind === 'result' && state.fromGlossary === true;
+
+  // After a note changes: leave the form, reload the context (the book
+  // may now have a series) and show the fresh result. A note opened from
+  // the glossary is shown again by name in any series (a lookup only
+  // searches the open book's), or the glossary when it is gone.
+  const refreshAfterNote = (word: string): void => {
+    setNoteMode(null);
+    setNotesCtx(null);
+    if (fromGlossary && noteActions !== null) {
+      noteActions
+        .noteResult({word})
+        .then(result => (result !== null ? showNoteFromGlossary(result) : showGlossary()))
+        .catch(() => showGlossary());
+      return;
+    }
+    getPopupActions()
+      ?.relookup(word)
+      .catch(() => {
+        /* the relookup pipeline surfaces its own failures */
+      });
+  };
+
+  const handleDeleteNote = (note: Note): void => {
+    if (noteActions === null) {
+      return;
+    }
+    noteActions
+      .confirmDeleteNote(note.word)
+      .then(yes =>
+        yes
+          ? noteActions
+              .deleteNote(note.id)
+              .then(() => (fromGlossary ? showGlossary() : refreshAfterNote(queriedFor)))
+          : undefined,
+      )
+      .catch(() => {
+        /* nothing deleted; the card stays */
+      });
+  };
+
+  const handleJump = (event: NoteEvent): void => {
+    noteActions?.jumpTo(event).catch(() => {
+      /* the page stays where it is */
+    });
+  };
+
   if (!state.visible) {
     // Zero-size, non-interactive when nothing to show — matches the
     // sn-formula phase-1 pattern that avoids ghost-touching the page.
@@ -479,6 +663,15 @@ export default function DefinitionPopup(): React.JSX.Element {
       <View style={styles.backdrop} onLayout={handleBackdropLayout}>
         {renderDismissLayer(closeSettings)}
         <SettingsPanel resume={state.resume} maximized={maximized} />
+      </View>
+    );
+  }
+
+  if (state.kind === 'glossary') {
+    return (
+      <View style={styles.backdrop} onLayout={handleBackdropLayout}>
+        {renderDismissLayer(handleClose)}
+        <GlossaryPanel maximized={maximized} onClose={handleClose} />
       </View>
     );
   }
@@ -574,6 +767,115 @@ export default function DefinitionPopup(): React.JSX.Element {
   const canShrink = stepDown(fontSize) !== fontSize;
   const canGrow = stepUp(fontSize) !== fontSize;
 
+  // Under the results: "Add note" (or the read-only notice when notes
+  // can't be written) and "Find in book".
+  function renderResultActions(): React.JSX.Element | null {
+    const unavailable = noteActions !== null && notesCtx !== null && !notesCtx.available;
+    const canAdd = noteActions !== null && !unavailable;
+    if (!canAdd && !canFind && !unavailable) {
+      return null;
+    }
+    return (
+      <View>
+        {unavailable ? <Text style={noteStyles.unavailable}>{t('notes.unavailable')}</Text> : null}
+        {canAdd || canFind ? (
+          <View style={noteStyles.buttonRow}>
+            {canAdd ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('notes.addNote')}
+                onPress={() => setNoteMode({kind: 'new'})}
+                style={noteStyles.button}>
+                <Text style={noteStyles.buttonLabel}>{t('notes.addNote')}</Text>
+              </Pressable>
+            ) : null}
+            {canFind ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('notes.findInBook')}
+                onPress={() => setNoteMode({kind: 'find', terms: [noteSeedName(queriedFor)]})}
+                style={noteStyles.button}>
+                <Text style={noteStyles.buttonLabel}>{t('notes.findInBook')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  function renderNoteMode(): React.JSX.Element | null {
+    if (noteMode !== null && noteMode.kind === 'find') {
+      return bookSearch === null ? null : (
+        <FindPanel
+          search={bookSearch}
+          terms={noteMode.terms}
+          shield={notesCtx?.spoilerShield ?? true}
+          fontScale={fontScale}
+          onJump={page => {
+            bookSearch.jumpTo(page).catch(() => {
+              /* the SDK call logs its own failure */
+            });
+          }}
+          onClose={() => setNoteMode(null)}
+        />
+      );
+    }
+    if (noteMode === null || noteActions === null) {
+      return null;
+    }
+    if (notesCtx === null) {
+      return <Text style={styles.loading}>{t('popup.loading')}</Text>;
+    }
+    if (!notesCtx.available) {
+      // The context failed after "Add note": a form here could not save.
+      return (
+        <View>
+          <Text style={noteStyles.unavailable}>{t('notes.unavailable')}</Text>
+          <View style={noteStyles.buttonRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
+              onPress={() => setNoteMode(null)}
+              style={noteStyles.button}>
+              <Text style={noteStyles.buttonLabel}>{t('common.cancel')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
+    const term = state.visible && state.kind === 'result' ? state.result.queriedFor : '';
+    if (noteMode.kind === 'new' || noteMode.kind === 'edit') {
+      return (
+        <NoteForm
+          ctx={notesCtx}
+          note={noteMode.kind === 'edit' ? noteMode.note : null}
+          seedWord={noteSeedName(term)}
+          term={term}
+          onSave={draft => noteActions.saveNote(draft)}
+          onSaved={word => refreshAfterNote(word)}
+          onCancel={() => setNoteMode(null)}
+        />
+      );
+    }
+    const {note} = noteMode;
+    const event = noteMode.kind === 'editLine' ? noteMode.event : undefined;
+    return (
+      <LineForm
+        ctx={notesCtx}
+        note={note}
+        event={event}
+        onSave={text =>
+          event === undefined
+            ? noteActions.addNoteLine(note.id, text, term)
+            : noteActions.editNoteLine(event.id, text)
+        }
+        onSaved={() => refreshAfterNote(term)}
+        onCancel={() => setNoteMode(null)}
+      />
+    );
+  }
+
   return (
     <View style={styles.backdrop} onLayout={handleBackdropLayout}>
       {renderDismissLayer(handleClose)}
@@ -659,6 +961,7 @@ export default function DefinitionPopup(): React.JSX.Element {
                 result: state.result,
                 editable: state.editable,
                 activeTab: tab,
+                fromGlossary: state.fromGlossary,
               })
             }
             style={styles.gearButton}>
@@ -785,17 +1088,44 @@ export default function DefinitionPopup(): React.JSX.Element {
               // Still fetching.
               <Text style={styles.loading}>{t('popup.loading')}</Text>
             )
+          ) : noteMode !== null && (noteActions !== null || noteMode.kind === 'find') ? (
+            renderNoteMode()
           ) : (
             <>
-              {hits.map((hit, i) => (
-                <SourceSection
-                  key={`hit-${hit.source}-${i}`}
-                  hit={hit}
-                  showBadge={showSourceBadges}
-                  showDivider={i > 0}
-                  fontScale={fontScale}
-                />
-              ))}
+              {hits.map((hit, i) =>
+                hit.entry.notes !== undefined && hit.entry.notes.length > 0 ? (
+                  hit.entry.notes.map((note, j) => (
+                    <NoteCard
+                      key={`note-${note.id}`}
+                      note={note}
+                      showWord={
+                        (hit.entry.notes?.length ?? 0) > 1 || note.word !== headerWord
+                      }
+                      showDivider={i > 0 || j > 0}
+                      fontScale={fontScale}
+                      ctx={notesCtx}
+                      onAddLine={n => setNoteMode({kind: 'line', note: n})}
+                      onEdit={n => setNoteMode({kind: 'edit', note: n})}
+                      onEditLine={(n, e) => setNoteMode({kind: 'editLine', note: n, event: e})}
+                      onDelete={handleDeleteNote}
+                      onJump={handleJump}
+                      onFind={
+                        canFind
+                          ? n => setNoteMode({kind: 'find', terms: [n.word, ...n.aliases]})
+                          : undefined
+                      }
+                    />
+                  ))
+                ) : (
+                  <SourceSection
+                    key={`hit-${hit.source}-${i}`}
+                    hit={hit}
+                    showBadge={showSourceBadges}
+                    showDivider={i > 0}
+                    fontScale={fontScale}
+                  />
+                ),
+              )}
               {loading.map((sourceName, i) => (
                 <View
                   key={`loading-${sourceName}-${i}`}
@@ -811,12 +1141,47 @@ export default function DefinitionPopup(): React.JSX.Element {
                   <Text style={styles.loading}>{t('popup.loading')}</Text>
                 </View>
               ))}
+              {hits.length > 0 && !hasNotes && loading.length === 0 ? renderResultActions() : null}
+              {fromGlossary ? (
+                <View style={noteStyles.buttonRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('notes.glossary')}
+                    onPress={showGlossary}
+                    style={noteStyles.button}>
+                    <Text style={noteStyles.buttonLabel}>{`‹ ${t('notes.glossary')}`}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {hits.length === 0 && !isWaitingForFirstHit ? (
                 <>
                   <Text style={styles.notFound}>
                     {`${t('popup.notFoundFor')} "${state.result.queriedFor}".`}
                   </Text>
-                  {showAddForm ? (
+                  {suggestions.length > 0 ? (
+                    <View style={styles.suggestRow}>
+                      <Text style={styles.suggestLabel}>{t('popup.didYouMean')}</Text>
+                      {suggestions.map(word => (
+                        <Pressable
+                          key={word}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t('popup.lookUp')}: ${word}`}
+                          onPress={() => {
+                            getPopupActions()
+                              ?.relookup(word)
+                              .catch(() => {
+                                /* the relookup pipeline surfaces its own failures */
+                              });
+                          }}
+                          style={styles.suggestChip}>
+                          <Text style={styles.suggestChipLabel}>{word}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                  {noteActions !== null ? (
+                    renderResultActions()
+                  ) : showAddForm ? (
                     <View style={styles.addForm}>
                       <Text style={styles.addFieldLabel}>
                         {t('popup.headword')}
@@ -861,6 +1226,7 @@ export default function DefinitionPopup(): React.JSX.Element {
                       </Text>
                     </Pressable>
                   )}
+                  {noteActions === null ? renderResultActions() : null}
                 </>
               ) : null}
             </>

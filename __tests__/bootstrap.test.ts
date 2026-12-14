@@ -19,6 +19,7 @@ import {
   upsertImport,
 } from '../src/core/dict/sqlite/importAudit';
 import {
+  getAppSetting,
   ensureSettingsTables,
   getKeepSources,
   readDictPrefs,
@@ -33,7 +34,10 @@ import {
 } from '../src/core/dict/sqlite/schema';
 import {refreshTargetFilename} from '../src/core/dict/sqlite/importSidecar';
 import type {ImportRow} from '../src/core/dict/sqlite/schema';
+import {CREATE_USER_ENTRIES_TABLE, INSERT_USER_ENTRY} from '../src/core/dict/sqlite/schema';
+import {assignBook, createGlossary, createNote} from '../src/core/dict/sqlite/notes';
 import type {SqliteDb} from '../src/core/dict/sqlite/db';
+import type {DictSource} from '../src/core/lookup';
 import type {ImportJobDescriptor} from '../src/core/dict/userDictDiscovery';
 import type {RunImportPorts} from '../src/core/dict/sqlite/runImport';
 
@@ -783,6 +787,17 @@ describe('bootstrap', () => {
     expect(res.hits.some(hit => hit.source === 'WordNet')).toBe(true);
   });
 
+  it('the lookup falls back past punctuation and plurals (withLookupFallback)', async () => {
+    const h = await makeHarness({descriptors: []});
+    const handle = await bootstrap(h.ports);
+    await handle.importsSettled;
+    const punctuated = await handle.lookup.lookup('\u201CHello,\u201D');
+    expect(punctuated.queriedFor).toBe('Hello');
+    expect(punctuated.hits.map(hit => hit.source)).toEqual(['WordNet']);
+    const plural = await handle.lookup.lookup('hellos');
+    expect(plural.hits.map(hit => hit.entry.word)).toEqual(['hello']);
+  });
+
   it('logs and continues when an import fails (source not added)', async () => {
     const h = await makeHarness({
       descriptors: [descriptor('Bad', 'en')],
@@ -989,6 +1004,65 @@ describe('bootstrap — user.db phonetic migration (FR2)', () => {
     // Re-running bootstrap against the same DB still tolerates the dup.
     await expect(bootstrap(h.ports)).resolves.toBeDefined();
     expect((await cols(h.userDb)).filter(c => c === 'phonetic')).toHaveLength(1);
+  });
+});
+
+describe('bootstrap — reading-companion notes (ADR-0013)', () => {
+  it('migrates user.db and shows a series note only in that series\' books', async () => {
+    const h = await makeHarness({});
+    let book: string | null = '/Document/WoT/Eye.epub';
+    const handle = await bootstrap({...h.ports, currentBook: async () => book});
+    expect(handle.notesReady).toBe(true);
+    const series = await createGlossary(h.userDb, 'Wheel of Time');
+    if (!series.ok) {
+      throw new Error('no glossary');
+    }
+    await assignBook(h.userDb, '/Document/WoT/Eye.epub', series.glossary.id);
+    await createNote(h.userDb, {word: 'Rand', definition: 'shepherd', glossaryId: series.glossary.id});
+    await createNote(h.userDb, {word: 'Hobbit', definition: 'halfling', glossaryId: 1});
+
+    const inSeries = await handle.lookup.lookup("Rand's");
+    expect(inSeries.hits.map(hit => hit.source)).toEqual(['User']);
+    expect(inSeries.hits[0].entry.notes?.[0]).toMatchObject({word: 'Rand', definition: 'shepherd'});
+
+    book = '/Document/Dune.epub';
+    expect((await handle.lookup.lookup('Rand')).hits).toEqual([]);
+    // General shows in every book.
+    expect((await handle.lookup.lookup('hobbit')).hits.map(hit => hit.source)).toEqual(['User']);
+  });
+
+  it('without a currentBook port only General notes show', async () => {
+    const h = await makeHarness({});
+    const handle = await bootstrap(h.ports);
+    const series = await createGlossary(h.userDb, 'Dune');
+    if (!series.ok) {
+      throw new Error('no glossary');
+    }
+    await createNote(h.userDb, {word: 'Paul', glossaryId: series.glossary.id});
+    await createNote(h.userDb, {word: 'Arrakis', glossaryId: 1});
+    expect((await handle.lookup.lookup('Paul')).hits).toEqual([]);
+    expect((await handle.lookup.lookup('Arrakis')).hits.map(hit => hit.source)).toEqual(['User']);
+  });
+
+  it('a failed notes migration keeps user.db and the saved words, read-only', async () => {
+    const h = await makeHarness({
+      userDbSeed: async d => {
+        await d.run(CREATE_USER_ENTRIES_TABLE);
+        await d.run(INSERT_USER_ENTRY, ['gom jabbar', 'gom jabbar', 'a needle', 'plain', 'und', '2026-01-01']);
+      },
+    });
+    const realRun = h.userDb.run.bind(h.userDb);
+    h.userDb.run = ((sql: string, params?: unknown[]) =>
+      sql.includes('glossaries')
+        ? Promise.reject(new Error('disk I/O error'))
+        : realRun(sql, params as never)) as typeof h.userDb.run;
+    const warn = jest.fn();
+    const handle = await bootstrap(h.ports, {warn});
+    expect(handle.notesReady).toBe(false);
+    expect(handle.userDb).not.toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notes unavailable'));
+    const result = await handle.lookup.lookup('gom jabbar');
+    expect(result.hits.map(hit => [hit.source, hit.entry.definition])).toEqual([['User', 'a needle']]);
   });
 });
 
@@ -2644,5 +2718,133 @@ describe('bootstrap — F8 closeWritable (close writable handles for restore)', 
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('close slug "dune.en.db"'),
     );
+  });
+});
+
+describe('bootstrap — word forms and folder lists (dictProfiles)', () => {
+  // The harness's imported slug holds one entry keyed by its filename, so a
+  // filename like "casa" makes a Portuguese dictionary that has "casa".
+  const ptHarness = () =>
+    makeHarness({
+      auditSeed: async db => {
+        await upsertImport(db, auditRow('Dicionário', 'pt', 'casa'));
+        await upsertImport(db, auditRow('Wörterbuch', 'de', 'haus'));
+      },
+    });
+  const ptKey = identityKey('Dicionário', 'pt');
+  const BOOK = '/storage/emulated/0/Document/Livros/Saramago.epub';
+  const FOLDER = '/storage/emulated/0/Document/Livros';
+
+  it('lists each dictionary with its word forms (defaults by language)', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap(h.ports);
+    const prefs = await handle.listDictPrefs();
+    expect(Object.fromEntries(prefs.map(p => [p.name, p.forms]))).toEqual({
+      User: 'en',
+      Dicionário: 'pt',
+      Wörterbuch: 'off',
+      WordNet: 'en',
+    });
+  });
+
+  it('English guesses go to English dictionaries, Portuguese ones to Portuguese', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap(h.ports);
+    const english = await handle.lookup.lookup('hellos');
+    expect(english.hits.map(hit => hit.source)).toEqual(['WordNet']);
+    const portuguese = await handle.lookup.lookup('casas');
+    expect(portuguese.hits.map(hit => [hit.source, hit.entry.word])).toEqual([['Dicionário', 'casa']]);
+    expect(portuguese.queriedFor).toBe('casas');
+  });
+
+  it('a dictionary set to Off gets no word-form guesses; the choice persists', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap(h.ports);
+    const prefs = await handle.listDictPrefs();
+    await handle.setDictPrefs(prefs.map(p => (p.prefKey === ptKey ? {...p, forms: 'off'} : p)));
+    expect((await handle.lookup.lookup('casas')).hits).toEqual([]);
+    // A second session reads the stored choice.
+    const again = await bootstrap(h.ports);
+    expect((await again.listDictPrefs()).find(p => p.prefKey === ptKey)?.forms).toBe('off');
+    // Back to the default: the stored override is dropped.
+    await again.setDictPrefs(
+      (await again.listDictPrefs()).map(p => (p.prefKey === ptKey ? {...p, forms: 'pt'} : p)),
+    );
+    expect(await getAppSetting(h.userDb, 'dictForms')).toBe('{}');
+    expect((await again.lookup.lookup('casas')).hits).toHaveLength(1);
+  });
+
+  it('rows without forms leave the stored choices alone', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap(h.ports);
+    const prefs = await handle.listDictPrefs();
+    await handle.setDictPrefs(prefs.map(({forms: _forms, ...rest}) => rest));
+    expect(await getAppSetting(h.userDb, 'dictForms')).toBeNull();
+  });
+
+  it('a folder list applies to books in that folder only', async () => {
+    const h = await ptHarness();
+    let book: string | null = BOOK;
+    const handle = await bootstrap({...h.ports, currentBook: async () => book});
+    expect(await handle.dictScope()).toEqual({folder: FOLDER, own: false});
+    // Without its own list the folder shows the main list.
+    const main = await handle.listDictPrefs(FOLDER);
+    expect(main.map(p => p.enabled)).toEqual([true, true, true, true]);
+    // WordNet off in this folder.
+    await handle.setDictPrefs(
+      main.map(p => (p.name === 'WordNet' ? {...p, enabled: false} : p)),
+      FOLDER,
+    );
+    expect(await handle.dictScope()).toEqual({folder: FOLDER, own: true});
+    expect((await handle.listDictPrefs(FOLDER)).find(p => p.name === 'WordNet')?.enabled).toBe(false);
+    expect((await handle.lookup.lookup('hello')).hits).toEqual([]);
+    // The main list and the live sources are untouched.
+    expect((await handle.listDictPrefs()).find(p => p.name === 'WordNet')?.enabled).toBe(true);
+    expect(handle.sources.map(s => s.name)).toContain('WordNet');
+    // Another folder, or no book: the main list.
+    book = '/storage/emulated/0/Document/Other/x.epub';
+    expect((await handle.lookup.lookup('hello')).hits).toHaveLength(1);
+    book = null;
+    expect(await handle.dictScope()).toEqual({folder: null, own: false});
+    expect((await handle.lookup.lookup('hello')).hits).toHaveLength(1);
+    // Persisted for the next session.
+    book = BOOK;
+    const again = await bootstrap({...h.ports, currentBook: async () => book});
+    expect((await again.lookup.lookup('hello')).hits).toEqual([]);
+    // Dropping the folder list restores the main list there.
+    await again.clearFolderDicts(FOLDER);
+    await again.clearFolderDicts(FOLDER);
+    expect(await again.dictScope()).toEqual({folder: FOLDER, own: false});
+    expect((await again.lookup.lookup('hello')).hits).toHaveLength(1);
+  });
+
+  it('a failing currentBook reads as no folder', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap({
+      ...h.ports,
+      currentBook: async () => {
+        throw new Error('bridge down');
+      },
+    });
+    expect(await handle.dictScope()).toEqual({folder: null, own: false});
+  });
+
+  it('suggestWords reads the dictionaries the lookup would use', async () => {
+    const h = await ptHarness();
+    const handle = await bootstrap(h.ports);
+    expect(await handle.suggestWords('helo')).toEqual(['hello']);
+    expect(await handle.suggestWords('cassa')).toEqual(['casa']);
+  });
+
+  it('a throwing key probe is logged and the lookup goes on', async () => {
+    const h = await ptHarness();
+    const warn = jest.fn();
+    const handle = await bootstrap(h.ports, {warn});
+    const pt = handle.allSources.find(s => s.name === 'Dicionário') as DictSource;
+    pt.existingKeys = async () => {
+      throw new Error('closed');
+    };
+    expect((await handle.lookup.lookup('casas')).hits).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('[lookup] key probe on "Dicionário" threw: closed');
   });
 });

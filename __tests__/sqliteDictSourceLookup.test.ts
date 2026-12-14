@@ -19,6 +19,8 @@ import {
   coerceFormat,
   createSqliteDictSource,
   selectByKey,
+  selectExistingKeys,
+  selectNearWords,
 } from '../src/core/dict/sqlite/sqliteDictSource';
 import {buildBaseDbFromTriple, SCHEMA_VERSION} from '../src/core/dict/sqlite/buildBaseDb';
 import {parseWordNetEntry} from '../src/ui/wordnetFormatter';
@@ -574,4 +576,62 @@ describe('selectByKey — bundled WordNet base.db stays single-entry (#46)', () 
       await db.close();
     },
   );
+});
+
+describe('selectExistingKeys / selectNearWords', () => {
+  const seeded = (): Promise<SqliteDb> =>
+    dbWith([
+      {key: 'casa', word: 'casa', definition: 'house', format: 'plain'},
+      {key: 'casal', word: 'casal', definition: 'couple', format: 'plain'},
+      {key: 'casar', word: 'casar', definition: 'to marry', format: 'plain'},
+      {key: 'cão', word: 'cão', definition: 'dog', format: 'plain'},
+      {key: 'vazio', word: 'vazio', definition: '', format: 'plain'},
+    ]);
+
+  test('existing keys, empty definitions excluded, in chunks', async () => {
+    const db = await seeded();
+    expect((await selectExistingKeys(db, ['casa', 'cão', 'gato', 'vazio', 'casa'])).sort()).toEqual([
+      'casa',
+      'cão',
+    ]);
+    const many = Array.from({length: 900}, (_, i) => `k${i}`).concat(['casar']);
+    expect(await selectExistingKeys(db, many)).toEqual(['casar']);
+  });
+
+  test('aliases count as existing keys in a slug that has them', async () => {
+    const db = await createSeededDb(async d => {
+      await d.run(CREATE_ENTRIES_TABLE);
+      await d.run(CREATE_ENTRIES_INDEX);
+      await d.run(CREATE_ALIASES_TABLE);
+      await d.run(CREATE_ALIASES_INDEX);
+      await d.run(INSERT_STARDICT_ENTRY, [1, 'fazer', 'fazer', 'to do', 'plain']);
+      await d.run(INSERT_ALIAS, ['fez', 1, 'fez']);
+    });
+    expect((await selectExistingKeys(db, ['fez', 'fazer', 'fiz'])).sort()).toEqual(['fazer', 'fez']);
+  });
+
+  test('near words: prefix range, length band, key order, limit', async () => {
+    const db = await seeded();
+    expect(
+      await selectNearWords(db, {prefix: 'cas', minLength: 4, maxLength: 5, limit: 10}),
+    ).toEqual([
+      {key: 'casa', word: 'casa'},
+      {key: 'casal', word: 'casal'},
+      {key: 'casar', word: 'casar'},
+    ]);
+    expect(await selectNearWords(db, {prefix: 'cas', minLength: 5, maxLength: 5, limit: 1})).toEqual([
+      {key: 'casal', word: 'casal'},
+    ]);
+    expect(await selectNearWords(db, {prefix: '', minLength: 1, maxLength: 9, limit: 5})).toEqual([]);
+    expect(await selectNearWords(db, {prefix: 'ca', minLength: 1, maxLength: 9, limit: 0})).toEqual([]);
+  });
+
+  test('the source exposes both, loading the DB first', async () => {
+    const db = await seeded();
+    const source = createSqliteDictSource({name: 'Dicionário', openDb: async () => db});
+    expect(await source.existingKeys?.(['casar'])).toEqual(['casar']);
+    expect(
+      await source.nearWords?.({prefix: 'cã', minLength: 1, maxLength: 9, limit: 5}),
+    ).toEqual([{key: 'cão', word: 'cão'}]);
+  });
 });

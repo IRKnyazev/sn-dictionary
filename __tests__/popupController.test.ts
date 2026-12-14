@@ -36,7 +36,7 @@ describe('popupController', () => {
     showDefinition(
       {
         queriedFor: 'hello',
-        hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'greeting'}}],
+        hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'greeting', format: 'plain' as const}}],
         loading: [],
       },
       'OCR: hello',
@@ -48,7 +48,7 @@ describe('popupController', () => {
       ocrLabel: 'OCR: hello',
       result: {
         queriedFor: 'hello',
-        hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'greeting'}}],
+        hits: [{source: 'WordNet', entry: {word: 'hello', definition: 'greeting', format: 'plain'}}],
         loading: [],
       },
     });
@@ -90,7 +90,7 @@ describe('popupController', () => {
   test('hideDefinition broadcasts not-visible state', () => {
     showDefinition({
       queriedFor: 'a',
-      hits: [{source: 'WordNet', entry: {word: 'a', definition: 'b'}}],
+      hits: [{source: 'WordNet', entry: {word: 'a', definition: 'b', format: 'plain' as const}}],
       loading: [],
     });
     const seen: unknown[] = [];

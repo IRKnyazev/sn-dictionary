@@ -93,3 +93,14 @@ export const deletePluginFile = async (path: string): Promise<boolean> => {
   }
   return mod.deleteResolved(path);
 };
+
+// Write a UTF-8 text file (the glossary export, ADR-0013). An absolute
+// path is used as is; its folder is created. Resolves true.
+export const writeTextFile = async (path: string, text: string): Promise<boolean> => {
+  const {NativeModules} = require('react-native');
+  const mod = NativeModules.SnDictImport;
+  if (mod === undefined || typeof mod.writeText !== 'function') {
+    throw new Error('[export] native SnDictImport.writeText is unavailable');
+  }
+  return mod.writeText(path, text);
+};
