@@ -43,6 +43,7 @@ import {
   getDictBodySize,
   copyPluginFile,
   deletePluginFile,
+  writeTextFile,
 } from './src/core/dict/sqlite/nativeImport';
 import {openRnSqliteDb} from './src/core/dict/sqlite/rnSqliteDb';
 import {discoverUserDicts} from './src/core/dict/userDictDiscovery';
@@ -217,13 +218,29 @@ const resolveSlugDbPath = filename => joinPath(PLUGIN_LOCATION, filename);
 // (never request — no dialog mid-lookup) and skip when not granted. SQLite
 // also unlinks its journal/WAL files, hence DELETE too.
 const HISTORY_LOCATION = '/storage/emulated/0/EXPORT/SnDict/';
-const openHistoryDb = async () => {
+const hasSharedStorage = async () => {
   for (const perm of [FILE_READ_PERM, FILE_WRITE_PERM, FILE_DELETE_PERM]) {
     if ((await probePerm('has', perm)) <= 0) {
-      return null;
+      return false;
     }
   }
-  return openRnSqliteDb({name: 'vocab.db', location: HISTORY_LOCATION})();
+  return true;
+};
+const openHistoryDb = async () =>
+  (await hasSharedStorage())
+    ? openRnSqliteDb({name: 'vocab.db', location: HISTORY_LOCATION})()
+    : null;
+
+// Glossary export (ADR-0013): Markdown and CSV next to vocab.db. The
+// write replaces an earlier export of the same glossary (hence DELETE).
+const exportFile = async (name, text) => {
+  if (!(await hasSharedStorage())) {
+    return null;
+  }
+  const path = HISTORY_LOCATION + name;
+  await writeTextFile(path, text);
+  logger.log(`[notes] exported ${name}`);
+  return path;
 };
 let historyQueue = Promise.resolve();
 
@@ -523,6 +540,7 @@ bootstrap(bootstrapPorts, logger)
                 false,
               ),
             logger,
+            exportFile,
           })
         : undefined;
 

@@ -33,6 +33,12 @@ import {getAppSetting, setAppSetting} from '../dict/sqlite/settings';
 import {callWithDeadline} from '../../sdk/withDeadline';
 import {readPlace, scaledPage, type PlaceDeps} from './readingPlace';
 import {
+  exportFileName,
+  glossaryCsv,
+  glossaryMarkdown,
+  type ExportLabels,
+} from './exportGlossary';
+import {
   GENERAL_GLOSSARY_ID,
   type BookGlossary,
   type GlossaryInfo,
@@ -96,6 +102,10 @@ export type GlossaryData = {
   notes: NoteSummary[];
 };
 
+export type ExportOutcome =
+  | {ok: true; paths: string[]}
+  | {ok: false; reason: 'unavailable' | 'failed'};
+
 export type NoteActions = {
   notesContext(): Promise<NotesContext>;
   saveNote(draft: NoteDraft): Promise<NoteOutcome>;
@@ -117,6 +127,8 @@ export type NoteActions = {
   deleteSeries(id: number): Promise<NoteOutcome>;
   // Put the open book in a series (General: no series).
   setBookSeries(target: NoteTarget): Promise<NoteOutcome>;
+  // Write a glossary as Markdown and CSV; the paths written.
+  exportGlossary(id: number, labels: ExportLabels): Promise<ExportOutcome>;
 };
 
 export type NoteActionDeps = {
@@ -134,6 +146,9 @@ export type NoteActionDeps = {
   confirmDelete: (word: string) => Promise<boolean>;
   logger: Pick<Logger, 'log' | 'warn'>;
   now?: () => string;
+  // Write a text file to the export folder; its full path, or null when
+  // shared storage isn't allowed. Absent: no export.
+  exportFile?: (name: string, text: string) => Promise<string | null>;
 };
 
 // How far either side of the scaled page to look for the anchor
@@ -302,6 +317,33 @@ export const createNoteActions = (deps: NoteActionDeps): NoteActions => {
     return assigned.ok ? {ok: true, id: chosen.id} : assigned;
   };
 
+  const exportGlossary = async (id: number, labels: ExportLabels): Promise<ExportOutcome> => {
+    const d = db();
+    const write = deps.exportFile;
+    if (d === null || write === undefined) {
+      return {ok: false, reason: 'unavailable'};
+    }
+    try {
+      const notes = await getNotes(d, (await listNotes(d, [id])).map(n => n.id));
+      const files: [string, string][] = [
+        [exportFileName(labels.title, 'md'), glossaryMarkdown(notes, labels)],
+        [exportFileName(labels.title, 'csv'), glossaryCsv(notes, labels.title)],
+      ];
+      const paths: string[] = [];
+      for (const [name, text] of files) {
+        const path = await write(name, text);
+        if (path === null) {
+          return {ok: false, reason: 'failed'};
+        }
+        paths.push(path);
+      }
+      return {ok: true, paths};
+    } catch (e) {
+      deps.logger.warn(`[notes] export failed: ${String((e as Error | null)?.message ?? e)}`);
+      return {ok: false, reason: 'failed'};
+    }
+  };
+
   const lineOutcome = async (
     run: (d: SqliteDb) => Promise<{ok: true; id: number} | {ok: false; reason: NoteFailure} | {ok: false; reason: 'exists'; id: number}>,
   ): Promise<NoteOutcome> => {
@@ -360,6 +402,7 @@ export const createNoteActions = (deps: NoteActionDeps): NoteActions => {
     renameSeries: (id, name) => seriesOutcome(x => renameGlossary(x, id, name), id),
     deleteSeries: id => seriesOutcome(x => deleteGlossary(x, id), id),
     setBookSeries,
+    exportGlossary,
   };
 };
 

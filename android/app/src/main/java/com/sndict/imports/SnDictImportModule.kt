@@ -135,6 +135,33 @@ class SnDictImportModule(
     }
   }
 
+  // Write a UTF-8 text file: the glossary export (ADR-0013), into shared
+  // storage. The path resolves like copyResolved's and its folder is
+  // created. The text goes to a temp file first and is renamed over the
+  // target, so a failed write never leaves half a file. Resolves true.
+  @ReactMethod
+  fun writeText(path: String, text: String, promise: Promise) {
+    executor.execute {
+      try {
+        val dest = resolve(path)
+        dest.parentFile?.mkdirs()
+        val tmp = java.io.File(dest.parentFile, dest.name + ".tmp")
+        tmp.writeText(text, Charsets.UTF_8)
+        if (dest.exists() && !dest.delete()) {
+          tmp.delete()
+          throw java.io.IOException("cannot replace " + dest.name)
+        }
+        if (!tmp.renameTo(dest)) {
+          tmp.delete()
+          throw java.io.IOException("cannot rename to " + dest.name)
+        }
+        promise.resolve(true)
+      } catch (e: Exception) {
+        promise.reject("WRITE_FAILED", e.message, e)
+      }
+    }
+  }
+
   // Delete a plugin file (resolving a relative path under filesDir, like
   // the slug DB at "plugins/<id>/<slug>.db") — used by F7 delete-imported-
   // dict, where RTNFileUtils.deleteFile can't reach the relative path.

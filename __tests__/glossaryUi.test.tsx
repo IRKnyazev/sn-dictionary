@@ -130,6 +130,7 @@ const mocks = (d: GlossaryData | Error = data()): Mocks => ({
   renameSeries: jest.fn(async (id: number) => ({ok: true, id})),
   deleteSeries: jest.fn(async (id: number) => ({ok: true, id})),
   setBookSeries: jest.fn(async () => ({ok: true, id: 2})),
+  exportGlossary: jest.fn(async () => ({ok: true, paths: ['/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.md', '/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.csv']})),
 });
 
 const actions = (notes?: Mocks, relookup = jest.fn(async () => undefined)): PopupActions => ({
@@ -409,6 +410,40 @@ describe('glossary panel', () => {
     await press(tree, 'No series');
     await press(tree, 'Cancel');
     expect(m.setBookSeries).toHaveBeenCalledTimes(3);
+  });
+
+  it('exports a glossary and says where it went, or that it failed', async () => {
+    const m = mocks();
+    const tree = await openGlossary(m);
+    // This book: its series.
+    await press(tree, 'Export glossary');
+    expect(m.exportGlossary).toHaveBeenLastCalledWith(2, expect.objectContaining({title: 'Wheel of Time'}));
+    expect(text(tree)).toContain('Saved to EXPORT/SnDict/Glossary - Wheel of Time.md, .csv');
+    // All series: each glossary, General by its shown name.
+    await press(tree, 'All series');
+    expect(byLabel(tree, 'Export glossary')).toHaveLength(3);
+    m.exportGlossary.mockResolvedValueOnce({ok: false, reason: 'failed'});
+    await press(tree, 'Export glossary', 2);
+    expect(m.exportGlossary).toHaveBeenLastCalledWith(1, expect.objectContaining({title: 'General'}));
+    expect(text(tree)).toContain("Couldn't export.");
+    m.exportGlossary.mockRejectedValueOnce(new Error('disk'));
+    await press(tree, 'Export glossary', 1);
+    expect(m.exportGlossary).toHaveBeenLastCalledWith(3, expect.anything());
+    expect(text(tree).match(/Couldn't export/g)).toHaveLength(1);
+  });
+
+  it('exports General from a book with no series, in the user\'s words', async () => {
+    const m = mocks(data({}, {bookGlossary: {book: BOOK, assigned: true, series: null}}));
+    const tree = await openGlossary(m);
+    await press(tree, 'Export glossary');
+    const [id, labels] = m.exportGlossary.mock.calls[0];
+    expect(id).toBe(1);
+    expect(labels.title).toBe('General');
+    expect(labels.categories.place).toBe('Place');
+    expect(labels.uncategorized).toBe('Notes');
+    expect(labels.nicknames).toBe('Nicknames');
+    expect(labels.page(12)).toBe('p. 12');
+    expect(labels.empty).toBe('No notes yet.');
   });
 
   it('a book with no series starts the chooser on "No series"', async () => {

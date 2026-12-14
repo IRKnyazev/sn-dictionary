@@ -21,6 +21,7 @@ import {
   type NoteActionDeps,
   type NoteDraft,
 } from '../src/core/notes/noteActions';
+import type {ExportLabels} from '../src/core/notes/exportGlossary';
 
 const BOOK = '/storage/emulated/0/Document/Wheel of Time/Eye.epub';
 const ok = <T,>(result: T) => ({success: true, result});
@@ -415,6 +416,67 @@ describe('glossary browser', () => {
     const data = await actions.glossary('all');
     expect(data.ctx.available).toBe(false);
     expect(data.notes).toEqual([]);
+  });
+});
+
+describe('exportGlossary', () => {
+  const LABELS: ExportLabels = {
+    title: 'Wheel of Time',
+    categories: {character: 'Characters', place: 'Places', magic: 'Magic', group: 'Groups', item: 'Items', term: 'Terms'},
+    uncategorized: 'Notes',
+    nicknames: 'Nicknames',
+    page: n => `p. ${n}`,
+    empty: 'No notes yet.',
+  };
+
+  it('writes the glossary as Markdown and CSV and returns the paths', async () => {
+    const files: Record<string, string> = {};
+    const exportFile = jest.fn(async (name: string, text: string) => {
+      files[name] = text;
+      return `/storage/emulated/0/EXPORT/SnDict/${name}`;
+    });
+    const h = await harness({exportFile});
+    const actions = createNoteActions(h.deps);
+    const saved = await actions.saveNote(draft({target: {kind: 'new-series', name: 'Wheel of Time'}, category: 'character'}));
+    if (!saved.ok) {
+      throw new Error('save failed');
+    }
+    await actions.addNoteLine(saved.id, 'Runs from the farm');
+    await actions.saveNote(draft({word: 'tea', aliases: '', target: {kind: 'glossary', id: 1}}));
+    const series = (await getNote(h.db, saved.id))?.glossary.id as number;
+
+    expect(await actions.exportGlossary(series, LABELS)).toEqual({
+      ok: true,
+      paths: [
+        '/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.md',
+        '/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.csv',
+      ],
+    });
+    const md = files['Glossary - Wheel of Time.md'];
+    expect(md).toContain('## Characters\n\n### Rand');
+    expect(md).toContain('- **p. 41:** Runs from the farm');
+    expect(md).not.toContain('tea');
+    expect(files['Glossary - Wheel of Time.csv']).toContain('Wheel of Time,Rand,');
+  });
+
+  it('fails when shared storage is refused or the write throws', async () => {
+    const refused = await harness({exportFile: async () => null});
+    expect(await createNoteActions(refused.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'failed'});
+
+    const h = await harness({exportFile: async () => Promise.reject(new Error('disk full'))});
+    expect(await createNoteActions(h.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'failed'});
+    expect(h.deps.logger.warn).toHaveBeenCalledWith('[notes] export failed: disk full');
+
+    const odd = await harness({exportFile: async () => Promise.reject(null)});
+    expect(await createNoteActions(odd.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'failed'});
+    expect(odd.deps.logger.warn).toHaveBeenCalledWith('[notes] export failed: null');
+  });
+
+  it('is unavailable without user.db or a way to write files', async () => {
+    const noDb = await harness({ready: false, exportFile: async () => 'x'});
+    expect(await createNoteActions(noDb.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'unavailable'});
+    const noPort = await harness();
+    expect(await createNoteActions(noPort.deps).exportGlossary(1, LABELS)).toEqual({ok: false, reason: 'unavailable'});
   });
 });
 

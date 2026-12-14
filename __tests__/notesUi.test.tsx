@@ -121,6 +121,7 @@ const noteActionsMock = (c: NotesContext | Promise<NotesContext> = ctx()): Mocks
   renameSeries: jest.fn(),
   deleteSeries: jest.fn(),
   setBookSeries: jest.fn(),
+  exportGlossary: jest.fn(),
 });
 
 const actionsWith = (notes: Mocks | undefined, relookup = jest.fn(async () => undefined)): PopupActions => ({

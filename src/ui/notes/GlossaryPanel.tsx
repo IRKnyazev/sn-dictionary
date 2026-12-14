@@ -2,8 +2,8 @@
 // button: every note in the open book's series and General ("This
 // book"), or in every glossary ("All"), with a search over names and
 // nicknames, a type filter and three sorts. Tapping a row opens the
-// note. The open book's series can be changed here, and a series renamed
-// or (once empty) deleted.
+// note. The open book's series can be changed here, a series renamed or
+// (once empty) deleted, and any glossary exported to Markdown and CSV.
 //
 // The view (scope, search, type, sort) is remembered for the session,
 // so coming back from a note finds the list as it was left.
@@ -15,9 +15,12 @@ import type {GlossaryData, NoteOutcome, NoteTarget} from '../../core/notes/noteA
 import {
   GENERAL_GLOSSARY_ID,
   NOTE_CATEGORIES,
+  type Glossary,
   type GlossaryInfo,
+  type NoteCategory,
   type NoteSummary,
 } from '../../core/notes/types';
+import {describeExport, type ExportLabels} from '../../core/notes/exportGlossary';
 import {popupStyles as styles} from '../popupStyles';
 import {noteStyles as ns} from './noteStyles';
 import {Chip} from './NoteForm';
@@ -60,6 +63,19 @@ export const seriesMessage = (outcome: NoteOutcome | null): string | null => {
       return t('notes.unavailable');
   }
 };
+
+// The words of an exported glossary, in the user's language.
+export const exportLabels = (title: string): ExportLabels => ({
+  title,
+  categories: Object.fromEntries(NOTE_CATEGORIES.map(c => [c, t(`notes.cat.${c}`)])) as Record<
+    NoteCategory,
+    string
+  >,
+  uncategorized: t('notes.notes'),
+  nicknames: t('notes.nicknames'),
+  page: n => tf('notes.page', {n}),
+  empty: t('notes.empty'),
+});
 
 const Button = ({label, onPress}: {label: string; onPress: () => void}): React.JSX.Element => (
   <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={ns.button}>
@@ -155,6 +171,22 @@ export default function GlossaryPanel(props: {
       .catch(() => setMessage({at, text: t('notes.unavailable')}));
   };
 
+  // Export a glossary; say where it went (or that it failed) at `at`.
+  const exportGlossary = (at: string, g: Glossary): void => {
+    setMessage(null);
+    (notes as NonNullable<typeof notes>)
+      .exportGlossary(g.id, exportLabels(glossaryLabel(g)))
+      .then(outcome =>
+        setMessage({
+          at,
+          text: outcome.ok
+            ? tf('notes.exported', {path: describeExport(outcome.paths)})
+            : t('notes.exportFailed'),
+        }),
+      )
+      .catch(() => setMessage({at, text: t('notes.exportFailed')}));
+  };
+
   const renderRow = (n: NoteSummary): React.JSX.Element => {
     const meta = [
       n.category !== null ? t(`notes.cat.${n.category}`) : null,
@@ -205,15 +237,22 @@ export default function GlossaryPanel(props: {
           {`${t('notes.thisBook')} — ${t('notes.series')}: ${series?.name ?? t('notes.noSeries')}`}
         </Text>
         {choosing === null ? (
-          <View style={ns.buttonRow}>
-            <Button
-              label={t('notes.changeSeries')}
-              onPress={() => {
-                setChoosing(series === null ? 'g1' : `g${series.id}`);
-                setNewSeriesName('');
-                setMessage(null);
-              }}
-            />
+          <View>
+            <View style={ns.buttonRow}>
+              <Button
+                label={t('notes.changeSeries')}
+                onPress={() => {
+                  setChoosing(series === null ? 'g1' : `g${series.id}`);
+                  setNewSeriesName('');
+                  setMessage(null);
+                }}
+              />
+              <Button
+                label={t('notes.export')}
+                onPress={() => exportGlossary('bookExport', series ?? {id: GENERAL_GLOSSARY_ID, name: ''})}
+              />
+            </View>
+            {message?.at === 'bookExport' ? <Text style={styles.addError}>{message.text}</Text> : null}
           </View>
         ) : (
           <View>
@@ -276,19 +315,24 @@ export default function GlossaryPanel(props: {
         <Text style={ns.rowMeta}>
           {`${tf('notes.noteCount', {n: g.noteCount})} · ${tf('notes.books', {n: g.books.length})}`}
         </Text>
-        {editable && renaming?.id !== g.id ? (
+        {renaming?.id !== g.id ? (
           <View style={ns.buttonRow}>
-            <Button
-              label={t('notes.rename')}
-              onPress={() => {
-                setRenaming({id: g.id, name: g.name});
-                setMessage(null);
-              }}
-            />
-            <Button
-              label={t('notes.deleteSeries')}
-              onPress={() => change(at, () => (notes as NonNullable<typeof notes>).deleteSeries(g.id), () => undefined)}
-            />
+            {editable ? (
+              <Button
+                label={t('notes.rename')}
+                onPress={() => {
+                  setRenaming({id: g.id, name: g.name});
+                  setMessage(null);
+                }}
+              />
+            ) : null}
+            {editable ? (
+              <Button
+                label={t('notes.deleteSeries')}
+                onPress={() => change(at, () => (notes as NonNullable<typeof notes>).deleteSeries(g.id), () => undefined)}
+              />
+            ) : null}
+            <Button label={t('notes.export')} onPress={() => exportGlossary(at, g)} />
           </View>
         ) : null}
         {message?.at === at ? <Text style={styles.addError}>{message.text}</Text> : null}

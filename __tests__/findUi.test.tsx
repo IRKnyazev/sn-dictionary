@@ -101,6 +101,7 @@ const noteActions = (c: NotesContext = ctx()): NoteActions => ({
   renameSeries: jest.fn(),
   deleteSeries: jest.fn(),
   setBookSeries: jest.fn(),
+  exportGlossary: jest.fn(),
 });
 
 const actions = (search: FakeSearch | undefined, notes?: NoteActions): PopupActions => ({
