@@ -160,6 +160,29 @@ describe('withLookupFallback — streaming snapshots', () => {
     expect(seen[seen.length - 1]).toBe(emptyFinals[0]);
   });
 
+  test('fallback rounds do not redraw the loading state once per round', async () => {
+    const {lookup} = fanOut({dog: 'an animal'});
+    const seen: LookupResult[] = [];
+    // Rounds: "dogs," (exact), "dogs" (cleaned), "dog" (plural rule).
+    await lookup.lookup('dogs,', s => seen.push(s));
+    expect(seen).toEqual([
+      {queriedFor: 'dogs,', hits: [], loading: ['WordNet']},
+      {
+        queriedFor: 'dogs',
+        hits: [{source: 'WordNet', entry: entry('dog', 'an animal')}],
+        loading: [],
+      },
+    ]);
+  });
+
+  test('a throwing listener does not break the lookup', async () => {
+    const {lookup} = fanOut({});
+    const result = await lookup.lookup('dogs,', () => {
+      throw new Error('listener boom');
+    });
+    expect(result).toEqual({queriedFor: 'dogs', hits: [], loading: []});
+  });
+
   test('a still-loading source is shown, not hidden, between rounds', async () => {
     const priming: DictSource = {
       name: 'Big',

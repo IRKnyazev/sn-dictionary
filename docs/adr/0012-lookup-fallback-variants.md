@@ -21,7 +21,7 @@ Wrap the fan-out (`createMultiDictLookup`) in **`withLookupFallback`** (`src/cor
    3. the cleaned text without a possessive (`'s`, `’s`);
    4. for a single ASCII word: a ~250-entry irregular-form table (`englishIrregulars.ts`: `ran→run`, `mice→mouse`, `worse→bad`), then WordNet-morphy-style suffix rules (`-s/-es/-ies/-ves/-men`, `-ed/-ied`, `-ing/-ying`, `-er/-est/-ier/-iest`) with doubled-consonant and silent-`e` handling. A stem ending consonant-vowel-consonant, or in `c s u v z th dg rg lg`, tries `+e` first (`hoped→hope`, `judged→judge`); otherwise the bare stem goes first (`singing→sing`).
 3. A result found by a candidate reports the **cleaned selection** as `queriedFor` (the popup's edit field and not-found line show `dog`, not `dog,`).
-4. Streaming: snapshots pass through, except an empty final snapshot from a round that still has candidates after it. Holding it back stops e-ink from flashing "not found" just before the fallback's answer. A source that is still priming stays visible as loading.
+4. Streaming, tuned for e-ink (every popup change is a screen refresh): the exact round streams as before, minus its empty final snapshot when candidates follow, so the popup never flashes "not found" just before the answer. Fallback rounds only forward snapshots that carry a hit, so the loading placeholders do not redraw once per round. A full miss ends with one final snapshot. A source that is still priming stays visible as loading.
 
 Candidates are guesses that a dictionary must confirm: a rule that produces a non-word (`visite` from `visited`) costs one extra lookup and nothing else. The rules yield at most about seven candidates.
 

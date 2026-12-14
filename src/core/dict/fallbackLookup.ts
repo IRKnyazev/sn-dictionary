@@ -11,15 +11,15 @@
 // (what the popup's edit field and not-found line show), so "dog," shows
 // as "dog".
 //
-// Streaming: progress snapshots pass straight through, except an EMPTY
-// final snapshot from a round that still has candidates after it — that
-// would flash "not found" on e-ink just before the fallback's answer.
+// Streaming, tuned for e-ink (every popup change is a screen refresh):
+// the exact round streams as before, minus its empty final snapshot when
+// candidates follow (that would flash "not found" before the answer).
+// Fallback rounds only forward snapshots that already carry a hit, so the
+// loading placeholders don't redraw once per round; a full miss ends with
+// one final snapshot.
 
 import type {DictLookup, LookupOnUpdate, LookupResult} from '../lookup';
 import {lookupVariants} from './lookupVariants';
-
-const isEmptyFinal = (snap: LookupResult): boolean =>
-  snap.hits.length === 0 && snap.loading.length === 0;
 
 export const withLookupFallback = (inner: DictLookup): DictLookup => ({
   async lookup(text: string, onUpdate?: LookupOnUpdate): Promise<LookupResult> {
@@ -27,38 +27,46 @@ export const withLookupFallback = (inner: DictLookup): DictLookup => ({
     if (candidates.length === 0) {
       return inner.lookup(text, onUpdate);
     }
+    // Same contract as the fan-out: a throwing listener never breaks the
+    // lookup.
+    const emit = (snap: LookupResult): void => {
+      try {
+        onUpdate?.(snap);
+      } catch {
+        // Listeners must not break the lookup pipeline.
+      }
+    };
 
-    // Forward a round's snapshots under `queriedFor`, holding back its
-    // empty final one unless it is the last round.
-    const relay = (
-      queriedFor: string,
-      lastRound: boolean,
-    ): LookupOnUpdate | undefined =>
-      onUpdate === undefined
-        ? undefined
-        : snap => {
-            if (!lastRound && isEmptyFinal(snap)) {
-              return;
-            }
-            onUpdate({...snap, queriedFor});
-          };
-
-    const exact = await inner.lookup(text, relay(text, false));
+    const exact = await inner.lookup(
+      text,
+      onUpdate &&
+        (snap => {
+          if (snap.hits.length > 0 || snap.loading.length > 0) {
+            emit(snap);
+          }
+        }),
+    );
     if (exact.hits.length > 0) {
       return exact;
     }
     let last = exact;
-    for (let i = 0; i < candidates.length; i++) {
-      const lastRound = i === candidates.length - 1;
+    for (const candidate of candidates) {
       const result = await inner.lookup(
-        candidates[i],
-        relay(display, lastRound),
+        candidate,
+        onUpdate &&
+          (snap => {
+            if (snap.hits.length > 0) {
+              emit({...snap, queriedFor: display});
+            }
+          }),
       );
       if (result.hits.length > 0) {
         return {...result, queriedFor: display};
       }
       last = result;
     }
-    return {...last, queriedFor: display};
+    const missed = {...last, queriedFor: display};
+    emit(missed);
+    return missed;
   },
 });
