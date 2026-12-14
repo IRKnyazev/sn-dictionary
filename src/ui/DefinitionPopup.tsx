@@ -195,6 +195,15 @@ export default function DefinitionPopup(): React.JSX.Element {
     setNotesCtx(null);
   }, [queriedFor]);
 
+  // A name picked from the suggestions opens on the new-note form (after
+  // the reset above, which runs first).
+  const startNote = state.visible && state.kind === 'result' && state.startNote === true;
+  useEffect(() => {
+    if (startNote) {
+      setNoteMode({kind: 'new'});
+    }
+  }, [state, startNote]);
+
   // The canonical headword + its primary source for this result. Used
   // to drive the thesaurus fetch and to detect a NEW headword (which
   // resets the tab to Definition and invalidates the cache).

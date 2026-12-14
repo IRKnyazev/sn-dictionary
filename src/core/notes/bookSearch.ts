@@ -7,6 +7,10 @@
 
 import type {APIResponse, Logger} from '../../sdk/types';
 import {callWithDeadline} from '../../sdk/withDeadline';
+import {cleanPageText, isWordChar} from './pageText';
+import {createNameTally, type NameSuggestion} from './nameSuggestions';
+
+export {cleanPageText};
 
 export type PageHit = {
   // 0-based, as the SDK counts.
@@ -35,11 +39,30 @@ export type FindHandle = {
   done: Promise<FindProgress>;
 };
 
+// The name scan's progress: pages up to the reader's (`total` is how
+// many that is) and the suggestions once done.
+export type NameProgress = {
+  state: FindState;
+  scanned: number;
+  total: number;
+  // The open book, to tell whether a remembered scan is this book's.
+  book: string | null;
+  names: NameSuggestion[];
+};
+
+export type NameScanHandle = {
+  stop(): void;
+  done: Promise<NameProgress>;
+};
+
 export type BookSearch = {
   // True when the open file is a document with page text (not a
   // handwritten note).
   canSearch(): Promise<boolean>;
   find(terms: readonly string[], onProgress: (p: FindProgress) => void): FindHandle;
+  // Recurring names on the pages up to the reader's, leaving out the
+  // names given (the notes and their nicknames).
+  scanNames(exclude: readonly string[], onProgress: (p: NameProgress) => void): NameScanHandle;
   // Close the popup and go to a page of the open book.
   jumpTo(page: number): Promise<boolean>;
 };
@@ -73,23 +96,6 @@ const SNIPPET_AFTER = 50;
 // Handwritten notes have no page text to search.
 export const isSearchableBook = (path: string | null): boolean =>
   path !== null && path.trim() !== '' && !/\.note$/i.test(path.trim());
-
-// Page text as it is matched: soft hyphens and words hyphenated across
-// a line break are joined, curly apostrophes made straight, and runs of
-// white space made one space.
-export const cleanPageText = (text: string): string =>
-  text
-    .replace(/\u00AD/g, '')
-    .replace(/(\S)-[ \t]*\r?\n\s*(?=\S)/g, '$1')
-    .replace(/[\u2018\u2019\u02BC]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-
-// A letter or digit. Letters are told by having case, so scripts
-// without case (Chinese, Japanese, Thai) match inside a run of text,
-// which is how those scripts are written.
-const isWordChar = (ch: string | undefined): boolean =>
-  ch !== undefined && (ch.toLowerCase() !== ch.toUpperCase() || (ch >= '0' && ch <= '9'));
 
 // The names to look for: cleaned like page text, lower-cased, without
 // duplicates, longest first so "Rand al'Thor" claims its words before
@@ -184,89 +190,157 @@ export const createBookSearch = (deps: BookSearchDeps): BookSearch => {
     return text;
   };
 
-  const run = async (
-    terms: string[],
-    onProgress: (p: FindProgress) => void,
+  type Walk = {state: FindState; scanned: number; total: number; current: number | null; book: string | null};
+
+  // Read pages [0, last(total, current)) in order, handing each page's
+  // text to `visit` and reporting progress now and then. One walk at a
+  // time: a new one (find or scan) stops the last.
+  const walk = async (
     token: {stopped: boolean},
-  ): Promise<FindProgress> => {
+    last: (total: number, current: number | null) => number,
+    visit: (page: number, text: string) => void,
+    report: (w: Walk) => void,
+  ): Promise<Walk> => {
     const [book, total, current] = await Promise.all([
       deps.currentBook(),
       sdk('getCurrentTotalPages', () => deps.doc.getCurrentTotalPages()),
       sdk('getCurrentPageNum', () => deps.comm.getCurrentPageNum()),
     ]);
-    const progress: FindProgress = {
-      state: 'searching',
-      scanned: 0,
-      total: total ?? 0,
-      current,
-      hits: [],
-    };
-    if (!isSearchableBook(book) || total === null || total <= 0 || terms.length === 0) {
-      return {...progress, state: 'noText'};
+    const end = total === null || total <= 0 ? 0 : Math.min(total, last(total, current));
+    const w: Walk = {state: 'searching', scanned: 0, total: end, current, book};
+    if (!isSearchableBook(book) || end <= 0) {
+      return {...w, state: 'noText'};
     }
     if (cache === null || cache.book !== book || cache.total !== total) {
-      cache = {book: book as string, total, pages: new Map()};
+      cache = {book: book as string, total: total as number, pages: new Map()};
     }
     const c = cache;
-    onProgress({...progress, hits: []});
+    report({...w});
     let lastReport = clock();
     let sawText = false;
     let failures = 0;
-    for (let page = 0; page < total; page++) {
+    for (let page = 0; page < end; page++) {
       if (token.stopped) {
-        return {...progress, hits: [...progress.hits], state: 'stopped'};
+        return {...w, state: 'stopped'};
       }
       const text = await pageText(c, page);
-      progress.scanned = page + 1;
+      w.scanned = page + 1;
       if (text === null) {
         failures += 1;
         if (!sawText && failures >= NO_TEXT_GIVE_UP) {
-          return {...progress, hits: [], state: 'noText'};
+          return {...w, state: 'noText'};
         }
         continue;
       }
       failures = 0;
       sawText = sawText || text !== '';
-      const hit = pageHit(page, text, terms);
-      if (hit !== null) {
-        progress.hits.push(hit);
-      }
+      visit(page, text);
       if (clock() - lastReport >= every) {
         lastReport = clock();
-        onProgress({...progress, hits: [...progress.hits]});
+        report({...w});
       }
     }
-    return {...progress, hits: [...progress.hits], state: sawText ? 'done' : 'noText'};
+    return {...w, state: sawText ? 'done' : 'noText'};
+  };
+
+  // Start a walk as the only one running; a failure becomes `failed()`.
+  // The result is reported last, then resolves `done`.
+  const start = <R>(
+    go: (token: {stopped: boolean}) => Promise<R>,
+    failed: () => R,
+    onDone: (result: R) => void,
+  ): {stop(): void; done: Promise<R>} => {
+    if (running !== null) {
+      running.stopped = true;
+    }
+    const token = {stopped: false};
+    running = token;
+    const done = go(token)
+      .catch((e: unknown): R => {
+        deps.logger.log(`[find] search failed: ${String((e as Error | null)?.message ?? e)}`);
+        return failed();
+      })
+      .then(result => {
+        if (running === token) {
+          running = null;
+        }
+        onDone(result);
+        return result;
+      });
+    return {
+      stop: () => {
+        token.stopped = true;
+      },
+      done,
+    };
+  };
+
+  const find = (raw: readonly string[], onProgress: (p: FindProgress) => void): FindHandle => {
+    const terms = searchTerms(raw);
+    const hits: PageHit[] = [];
+    // Hits come only from pages with text, so a noText walk has none.
+    const progress = (w: Walk): FindProgress => ({
+      state: w.state,
+      scanned: w.scanned,
+      total: w.total,
+      current: w.current,
+      hits: [...hits],
+    });
+    return start(
+      async token => {
+        if (terms.length === 0) {
+          return {state: 'noText', scanned: 0, total: 0, current: null, hits: []};
+        }
+        const w = await walk(
+          token,
+          total => total,
+          (page, text) => {
+            const hit = pageHit(page, text, terms);
+            if (hit !== null) {
+              hits.push(hit);
+            }
+          },
+          r => onProgress(progress(r)),
+        );
+        return progress(w);
+      },
+      () => ({state: 'noText', scanned: 0, total: 0, current: null, hits: []}),
+      onProgress,
+    );
+  };
+
+  const scanNames = (
+    exclude: readonly string[],
+    onProgress: (p: NameProgress) => void,
+  ): NameScanHandle => {
+    const tally = createNameTally();
+    const progress = (w: Walk, names: NameSuggestion[] = []): NameProgress => ({
+      state: w.state,
+      scanned: w.scanned,
+      total: w.total,
+      book: w.book,
+      names,
+    });
+    return start(
+      async token => {
+        // Up to and including the reader's page: nothing from later on.
+        const w = await walk(
+          token,
+          (_total, current) => (current === null ? 0 : current + 1),
+          (_page, text) => tally.addPage(text),
+          r => onProgress(progress(r)),
+        );
+        return progress(w, w.state === 'done' || w.state === 'stopped' ? tally.result(exclude) : []);
+      },
+      () => ({state: 'noText', scanned: 0, total: 0, book: null, names: []}),
+      onProgress,
+    );
   };
 
   return {
     canSearch: async () => isSearchableBook(await deps.currentBook()),
-    find: (raw, onProgress) => {
-      // One search at a time: a new one stops the last.
-      if (running !== null) {
-        running.stopped = true;
-      }
-      const token = {stopped: false};
-      running = token;
-      const done = run(searchTerms(raw), onProgress, token)
-        .catch((e: unknown): FindProgress => {
-          deps.logger.log(`[find] search failed: ${(e as Error).message}`);
-          return {state: 'noText', scanned: 0, total: 0, current: null, hits: []};
-        })
-        .then(result => {
-          if (running === token) {
-            running = null;
-          }
-          onProgress(result);
-          return result;
-        });
-      return {
-        stop: () => {
-          token.stopped = true;
-        },
-        done,
-      };
-    },
+    find,
+    scanNames,
     jumpTo: async page => {
       deps.closePopup();
       const jumped = await sdk('jumpToPage', () => deps.comm.jumpToPage(page));

@@ -12,6 +12,7 @@ import {
   snippetAround,
   type BookSearchDeps,
   type FindProgress,
+  type NameProgress,
 } from '../src/core/notes/bookSearch';
 
 const ok = <T>(result: T) => Promise.resolve({success: true, result});
@@ -247,5 +248,60 @@ describe('createBookSearch', () => {
     delete deps.timeoutMs;
     const result = await createBookSearch(deps).find(['Rand'], () => undefined).done;
     expect(result.state).toBe('done');
+  });
+});
+
+describe('scanNames', () => {
+  const PAGES = [
+    'Moiraine rode in. The Aes Sedai looked at Moiraine.',
+    'Then Lan spoke. He said Lan was tired. Rand followed.',
+    'Later, Lan met Moiraine and Rand.',
+    // Past the reader's page: never read.
+    'Ishamael waited. Ishamael smiled at Ishamael.',
+  ];
+
+  it('reads only up to the reader\'s page and leaves out notes', async () => {
+    const {deps, reads} = fakeDeps({path: BOOK, current: 2, pages: PAGES});
+    const reports: NameProgress[] = [];
+    const result = await createBookSearch(deps).scanNames(['rand'], p => reports.push(p)).done;
+    expect(reads).toEqual([0, 1, 2]);
+    expect(result).toEqual({
+      state: 'done',
+      scanned: 3,
+      total: 3,
+      book: BOOK,
+      names: [
+        {name: 'Lan', count: 3},
+        {name: 'Moiraine', count: 3},
+      ],
+    });
+    expect(reports[0]).toMatchObject({state: 'searching', scanned: 0, names: []});
+    expect(reports[reports.length - 1]).toBe(result);
+  });
+
+  it('keeps what it found when stopped, and has nothing without the reader\'s page', async () => {
+    const {deps} = fakeDeps({path: BOOK, current: 2, pages: PAGES});
+    const search = createBookSearch(deps);
+    const handle = search.scanNames([], p => {
+      if (p.state === 'searching' && p.scanned === 0) {
+        handle.stop();
+      }
+    });
+    expect(await handle.done).toMatchObject({state: 'stopped', names: []});
+
+    const lost = fakeDeps({path: BOOK, current: null, pages: PAGES});
+    expect(await createBookSearch(lost.deps).scanNames([], () => undefined).done).toMatchObject({
+      state: 'noText',
+      total: 0,
+    });
+    expect(lost.reads).toEqual([]);
+  });
+
+  it('turns a crash into "no text"', async () => {
+    const {deps} = fakeDeps({path: BOOK, current: 0, pages: PAGES});
+    deps.currentBook = jest.fn(async () => Promise.reject(null));
+    const result = await createBookSearch(deps).scanNames([], () => undefined).done;
+    expect(result).toEqual({state: 'noText', scanned: 0, total: 0, book: null, names: []});
+    expect(deps.logger.log).toHaveBeenCalledWith('[find] search failed: null');
   });
 });

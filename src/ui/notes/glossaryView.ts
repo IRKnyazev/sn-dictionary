@@ -18,9 +18,17 @@ export type GlossaryViewState = {
   query: string;
   type: NoteCategory | null;
   sort: GlossarySort;
+  // Showing "Names you might want to note" (the open book only).
+  suggest: boolean;
 };
 
-export const DEFAULT_VIEW: GlossaryViewState = {scope: 'book', query: '', type: null, sort: 'az'};
+export const DEFAULT_VIEW: GlossaryViewState = {
+  scope: 'book',
+  query: '',
+  type: null,
+  sort: 'az',
+  suggest: false,
+};
 
 const byName = (a: NoteSummary, b: NoteSummary): number =>
   a.word.localeCompare(b.word, undefined, {sensitivity: 'base'}) || a.id - b.id;

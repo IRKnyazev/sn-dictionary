@@ -49,6 +49,7 @@ const fakeSearch = (can: boolean | Error = true): FakeSearch => {
       listener = onProgress;
       return {stop, done: new Promise<FindProgress>(r => (resolve = r))};
     }),
+    scanNames: jest.fn(),
     jumpTo: jest.fn(async () => true),
   };
   return {

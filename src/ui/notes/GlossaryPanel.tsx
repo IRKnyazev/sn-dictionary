@@ -4,13 +4,15 @@
 // nicknames, a type filter and three sorts. Tapping a row opens the
 // note. The open book's series can be changed here, a series renamed or
 // (once empty) deleted, and any glossary exported to Markdown and CSV.
+// In a document, "Names you might want to note" lists recurring names
+// from the pages read so far.
 //
 // The view (scope, search, type, sort) is remembered for the session,
 // so coming back from a note finds the list as it was left.
 
 import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, Text, TextInput, View} from 'react-native';
-import {getPopupActions, showNoteFromGlossary} from '../popupController';
+import {getPopupActions, showNewNoteFromGlossary, showNoteFromGlossary} from '../popupController';
 import type {GlossaryData, NoteOutcome, NoteTarget} from '../../core/notes/noteActions';
 import {
   GENERAL_GLOSSARY_ID,
@@ -32,6 +34,7 @@ import {
   type GlossarySort,
   type GlossaryViewState,
 } from './glossaryView';
+import NameSuggestions from './NameSuggestions';
 import {t, tf} from '../../i18n/i18n';
 
 // Rows shown before "{n} more".
@@ -97,6 +100,9 @@ export default function GlossaryPanel(props: {
   onClose: () => void;
 }): React.JSX.Element {
   const notes = getPopupActions()?.notes ?? null;
+  const bookSearch = getPopupActions()?.bookSearch ?? null;
+  // Name suggestions need page text: a document, not a handwritten note.
+  const [findable, setFindable] = useState(false);
   const [view, setViewState] = useState<GlossaryViewState>(rememberedView);
   const [data, setData] = useState<GlossaryData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -137,6 +143,21 @@ export default function GlossaryPanel(props: {
       live = false;
     };
   }, [notes, view.scope, reload]);
+
+  useEffect(() => {
+    let live = true;
+    bookSearch
+      ?.canSearch()
+      .then(can => {
+        if (live) {
+          setFindable(can);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [bookSearch]);
 
   const refresh = (): void => {
     setMessage(null);
@@ -390,6 +411,17 @@ export default function GlossaryPanel(props: {
     if (data === null) {
       return <Text style={styles.loading}>{t('popup.loading')}</Text>;
     }
+    if (view.scope === 'book' && view.suggest && findable && bookSearch !== null) {
+      return (
+        <NameSuggestions
+          search={bookSearch}
+          book={data.ctx.place.book}
+          exclude={data.notes.flatMap(n => [n.word, ...n.aliases])}
+          onPick={showNewNoteFromGlossary}
+          onClose={() => setView({suggest: false})}
+        />
+      );
+    }
     return (
       <View>
         {!data.ctx.available ? <Text style={ns.unavailable}>{t('notes.unavailable')}</Text> : null}
@@ -398,6 +430,11 @@ export default function GlossaryPanel(props: {
           <Chip label={t('notes.allSeries')} active={view.scope === 'all'} onPress={() => setView({scope: 'all'})} />
         </View>
         {view.scope === 'book' ? renderBookSeries(data) : null}
+        {view.scope === 'book' && findable && data.ctx.available ? (
+          <View style={ns.buttonRow}>
+            <Button label={t('notes.suggest')} onPress={() => setView({suggest: true})} />
+          </View>
+        ) : null}
         <TextInput
           accessibilityLabel={t('notes.search')}
           placeholder={t('notes.search')}

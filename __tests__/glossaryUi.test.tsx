@@ -38,6 +38,8 @@ import type {GlossaryInfo, Note, NoteSummary} from '../src/core/notes/types';
 import type {LookupResult} from '../src/core/lookup';
 import {__glossaryTesting__, GLOSSARY_ROW_LIMIT, seriesMessage} from '../src/ui/notes/GlossaryPanel';
 import {DEFAULT_VIEW, filterNotes, groupByGlossary} from '../src/ui/notes/glossaryView';
+import {__suggestTesting__} from '../src/ui/notes/NameSuggestions';
+import type {BookSearch, NameProgress} from '../src/core/notes/bookSearch';
 
 const BOOK = '/Document/WoT/Eye.epub';
 
@@ -133,7 +135,11 @@ const mocks = (d: GlossaryData | Error = data()): Mocks => ({
   exportGlossary: jest.fn(async () => ({ok: true, paths: ['/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.md', '/storage/emulated/0/EXPORT/SnDict/Glossary - Wheel of Time.csv']})),
 });
 
-const actions = (notes?: Mocks, relookup = jest.fn(async () => undefined)): PopupActions => ({
+const actions = (
+  notes?: Mocks,
+  relookup = jest.fn(async () => undefined),
+  bookSearch?: BookSearch,
+): PopupActions => ({
   lookupThesaurus: async () => ({lang: 'en', omw: {synonyms: [], antonyms: []}}),
   addUserEntry: async () => undefined,
   relookup,
@@ -142,6 +148,7 @@ const actions = (notes?: Mocks, relookup = jest.fn(async () => undefined)): Popu
   getKeepSources: async () => true,
   setKeepSources: async () => undefined,
   notes: notes as unknown as NoteActions,
+  bookSearch,
 });
 
 const renderPopup = (): ReactTestRenderer => {
@@ -196,8 +203,8 @@ const rows = (tree: ReactTestRenderer): string[] =>
     .findAll(n => (n.type as unknown) === 'Pressable' && WORDS.includes(n.props.accessibilityLabel))
     .map(n => n.props.accessibilityLabel);
 
-const openGlossary = async (m?: Mocks): Promise<ReactTestRenderer> => {
-  setPopupActions(actions(m));
+const openGlossary = async (m?: Mocks, bookSearch?: BookSearch): Promise<ReactTestRenderer> => {
+  setPopupActions(actions(m, undefined, bookSearch));
   const tree = renderPopup();
   act(() => showGlossary());
   await flush();
@@ -207,6 +214,7 @@ const openGlossary = async (m?: Mocks): Promise<ReactTestRenderer> => {
 beforeEach(() => {
   __testing__.reset();
   __glossaryTesting__.reset();
+  __suggestTesting__.reset();
 });
 
 describe('glossary view helpers', () => {
@@ -567,5 +575,137 @@ describe('opening a note from the glossary', () => {
     await press(tree, 'Settings');
     await press(tree, 'Back');
     expect(byLabel(tree, 'Glossary')).toHaveLength(1);
+  });
+});
+
+describe('names you might want to note', () => {
+  // A book search whose name scans the test drives by hand.
+  const fakeSearch = (can: boolean | Error = true) => {
+    const scans: Array<{exclude: readonly string[]; report: (p: NameProgress) => void; finish: (p: NameProgress) => void; stop: jest.Mock}> = [];
+    const search = {
+      canSearch: jest.fn(() => (can instanceof Error ? Promise.reject(can) : Promise.resolve(can))),
+      find: jest.fn(),
+      jumpTo: jest.fn(),
+      scanNames: jest.fn((exclude: readonly string[], report: (p: NameProgress) => void) => {
+        let finish!: (p: NameProgress) => void;
+        const done = new Promise<NameProgress>(r => {
+          finish = r;
+        });
+        const stop = jest.fn();
+        scans.push({exclude, report, finish: p => {
+          report(p);
+          finish(p);
+        }, stop});
+        return {stop, done};
+      }),
+    };
+    return {search, scans};
+  };
+
+  const progress = (over: Partial<NameProgress> = {}): NameProgress => ({
+    state: 'done',
+    scanned: 51,
+    total: 51,
+    book: BOOK,
+    names: [
+      {name: 'Moiraine', count: 3},
+      {name: 'Rand', count: 2},
+    ],
+    ...over,
+  });
+
+  it('scans the pages read, lists names that are not notes, and opens a note for one', async () => {
+    const {search, scans} = fakeSearch();
+    const tree = await openGlossary(mocks(), search as unknown as BookSearch);
+    await press(tree, 'Names you might want to note');
+    expect(scans).toHaveLength(1);
+    expect(scans[0].exclude).toEqual(['Rand', 'Dragon Reborn', 'Caemlyn', 'tea']);
+    expect(text(tree)).toContain('Searching… p. 0 of 0');
+    await act(async () => scans[0].report(progress({state: 'searching', scanned: 12, names: []})));
+    expect(text(tree)).toContain('Searching… p. 12 of 51');
+    await press(tree, 'Stop');
+    expect(scans[0].stop).toHaveBeenCalled();
+
+    await act(async () => scans[0].finish(progress()));
+    expect(text(tree)).toContain('Moiraine  ×3');
+    // Rand is a note already.
+    expect(byLabel(tree, 'Rand')).toHaveLength(0);
+
+    await press(tree, 'Moiraine');
+    const state = getCurrentState();
+    expect(state).toMatchObject({kind: 'result', fromGlossary: true, startNote: true, result: {queriedFor: 'Moiraine'}});
+    await flush();
+    expect(byLabel(tree, 'Name')[0].props.value).toBe('Moiraine');
+
+    // Back to the glossary: the kept list, not a new scan.
+    await press(tree, 'Cancel');
+    await press(tree, 'Glossary');
+    expect(text(tree)).toContain('Moiraine  ×3');
+    expect(scans).toHaveLength(1);
+
+    await press(tree, 'Scan this book');
+    expect(scans).toHaveLength(2);
+    await act(async () => scans[1].finish(progress({names: []})));
+    expect(text(tree)).toContain('No new names found.');
+    await press(tree, 'Back');
+    expect(rows(tree)).toEqual(['Caemlyn', 'Rand', 'tea']);
+  });
+
+  it('says when the book has no text, and stops a scan when the panel closes', async () => {
+    const {search, scans} = fakeSearch();
+    const tree = await openGlossary(mocks(), search as unknown as BookSearch);
+    await press(tree, 'Names you might want to note');
+    await act(async () => scans[0].finish(progress({state: 'noText', names: []})));
+    expect(text(tree)).toContain('This file has no searchable text.');
+    await press(tree, 'Scan this book');
+    await press(tree, 'Close');
+    expect(scans[1].stop).toHaveBeenCalled();
+    // A late report after closing changes nothing.
+    await act(async () => scans[1].report(progress()));
+  });
+
+  it('rescans when the kept list is another book\'s, or was stopped', async () => {
+    const {search, scans} = fakeSearch();
+    const tree = await openGlossary(mocks(), search as unknown as BookSearch);
+    await press(tree, 'Names you might want to note');
+    await act(async () => scans[0].finish(progress({book: '/Document/Other.epub'})));
+    await press(tree, 'Back');
+    await press(tree, 'Names you might want to note');
+    expect(scans).toHaveLength(2);
+    await act(async () => scans[1].finish(progress({state: 'stopped'})));
+    expect(text(tree)).toContain('Moiraine  ×3');
+    await press(tree, 'Back');
+    await press(tree, 'Names you might want to note');
+    expect(scans).toHaveLength(3);
+  });
+
+  it('is offered only in a document with page text, in the This book view', async () => {
+    const note = fakeSearch(false);
+    const tree = await openGlossary(mocks(), note.search as unknown as BookSearch);
+    expect(byLabel(tree, 'Names you might want to note')).toHaveLength(0);
+    act(() => tree.unmount());
+
+    const broken = fakeSearch(new Error('bridge'));
+    const t2 = await openGlossary(mocks(), broken.search as unknown as BookSearch);
+    expect(byLabel(t2, 'Names you might want to note')).toHaveLength(0);
+    act(() => t2.unmount());
+
+    const doc = fakeSearch();
+    const t3 = await openGlossary(mocks(data({}, {available: false})), doc.search as unknown as BookSearch);
+    expect(byLabel(t3, 'Names you might want to note')).toHaveLength(0);
+    act(() => t3.unmount());
+
+    const t4 = await openGlossary(mocks(), doc.search as unknown as BookSearch);
+    await press(t4, 'All series');
+    expect(byLabel(t4, 'Names you might want to note')).toHaveLength(0);
+    act(() => t4.unmount());
+
+    // The answer arriving after the panel closed changes nothing.
+    let answer!: (can: boolean) => void;
+    const late = fakeSearch();
+    late.search.canSearch.mockImplementationOnce(() => new Promise<boolean>(r => (answer = r)));
+    const t5 = await openGlossary(mocks(), late.search as unknown as BookSearch);
+    act(() => t5.unmount());
+    await act(async () => answer(true));
   });
 });

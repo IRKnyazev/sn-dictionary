@@ -54,6 +54,9 @@ export type ResultSnapshot = {
   // the way back, and after an edit shows the note again by name in any
   // series (a lookup would only search the open book's).
   fromGlossary?: boolean;
+  // ADR-0013 — a name picked from the suggestions: open on the new-note
+  // form. Not kept when Settings opens over it.
+  startNote?: boolean;
 };
 
 export type PopupState =
@@ -184,6 +187,18 @@ export const showGlossary = (): void => {
 // A note opened from the glossary browser.
 export const showNoteFromGlossary = (result: LookupResult): void => {
   emit({visible: true, kind: 'result', result, fromGlossary: true});
+};
+
+// A suggested name: the note form for it, with the way back to the
+// glossary.
+export const showNewNoteFromGlossary = (name: string): void => {
+  emit({
+    visible: true,
+    kind: 'result',
+    result: {queriedFor: name, hits: [], loading: []},
+    fromGlossary: true,
+    startNote: true,
+  });
 };
 
 export const hideDefinition = (): void => {
