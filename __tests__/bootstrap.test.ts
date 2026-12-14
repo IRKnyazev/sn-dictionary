@@ -783,6 +783,17 @@ describe('bootstrap', () => {
     expect(res.hits.some(hit => hit.source === 'WordNet')).toBe(true);
   });
 
+  it('the lookup falls back past punctuation and plurals (withLookupFallback)', async () => {
+    const h = await makeHarness({descriptors: []});
+    const handle = await bootstrap(h.ports);
+    await handle.importsSettled;
+    const punctuated = await handle.lookup.lookup('\u201CHello,\u201D');
+    expect(punctuated.queriedFor).toBe('Hello');
+    expect(punctuated.hits.map(hit => hit.source)).toEqual(['WordNet']);
+    const plural = await handle.lookup.lookup('hellos');
+    expect(plural.hits.map(hit => hit.entry.word)).toEqual(['hello']);
+  });
+
   it('logs and continues when an import fails (source not added)', async () => {
     const h = await makeHarness({
       descriptors: [descriptor('Bad', 'en')],

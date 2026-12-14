@@ -11,6 +11,7 @@
 
 import type {DictLookup, DictSource} from '../../lookup';
 import {createMultiDictLookup} from '../multiDictLookup';
+import {withLookupFallback} from '../fallbackLookup';
 import {createSqliteDictSource} from './sqliteDictSource';
 import type {OpenSqliteDb, SqliteDb} from './db';
 import {runAdditiveColumnMigration} from './db';
@@ -502,7 +503,9 @@ export const bootstrap = async (
   let persistedPrefs: DictPref[] = await readDictPrefs(userDb);
   const sources: DictSource[] = [];
   deriveLiveSources(sources, allSources, identities, persistedPrefs);
-  const lookup = createMultiDictLookup(sources, logger);
+  // Exact lookup first; on a miss, retry without punctuation, possessive
+  // or inflection (fallbackLookup / lookupVariants).
+  const lookup = withLookupFallback(createMultiDictLookup(sources, logger));
 
   // LIVE source -> language map (see RuntimeHandle.sourceLang). Seed the
   // base (WordNet = 'en'), the user source ('und' — user entries are
