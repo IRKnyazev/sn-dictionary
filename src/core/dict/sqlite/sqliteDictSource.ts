@@ -5,7 +5,14 @@
 // produced by the same normalizeKey used at build/import time, so
 // lookup semantics match the in-memory engine exactly (IV-4).
 
-import type {DefinitionFormat, DictEntry, DictSource, EntryPart} from '../../lookup';
+import type {
+  DefinitionFormat,
+  DictEntry,
+  DictSource,
+  EntryPart,
+  NearWord,
+  NearWordsQuery,
+} from '../../lookup';
 import {normalizeKey} from '../normalizeKey';
 import {createLazyAsyncSource} from '../lazyAsyncSource';
 import {distinctParts} from '../stardict/dictEntry';
@@ -15,6 +22,8 @@ import {
   SELECT_ENTRIES_BY_KEY_WITH_ALIASES,
   SELECT_ENTRY_BY_KEY,
   SELECT_ENTRY_BY_KEY_NO_PHONETIC,
+  SELECT_NEAR_WORDS,
+  selectExistingKeysSql,
   type AliasedEntryRow,
   type EntryRow,
 } from './schema';
@@ -170,6 +179,48 @@ export const selectByKey = async (
   return toEntry(rows[0], formatOverride ?? coerceFormat(rows[0].format));
 };
 
+// Keys per IN (...) query: well under SQLite's oldest bound-parameter
+// limit (999), even with the keys bound twice for the aliases table.
+const KEYS_PER_QUERY = 400;
+
+// Which of `keys` (already folded) this DB has, in one query per 400
+// keys. Order of the result is not meaningful.
+export const selectExistingKeys = async (
+  db: SqliteDb,
+  keys: string[],
+): Promise<string[]> => {
+  const shape = await dbShape(db);
+  const unique = [...new Set(keys)];
+  const found: string[] = [];
+  for (let i = 0; i < unique.length; i += KEYS_PER_QUERY) {
+    const chunk = unique.slice(i, i + KEYS_PER_QUERY);
+    const params = shape.aliases ? [...chunk, ...chunk] : chunk;
+    const rows = await db.query<{key: string}>(
+      selectExistingKeysSql(chunk.length, shape.aliases),
+      params,
+    );
+    found.push(...rows.map(row => row.key));
+  }
+  return found;
+};
+
+// Headwords in the prefix's key range (see SELECT_NEAR_WORDS).
+export const selectNearWords = async (
+  db: SqliteDb,
+  query: NearWordsQuery,
+): Promise<NearWord[]> => {
+  if (query.prefix === '' || query.limit <= 0) {
+    return [];
+  }
+  return db.query<NearWord>(SELECT_NEAR_WORDS, [
+    query.prefix,
+    `${query.prefix}\uFFFF`,
+    query.minLength,
+    query.maxLength,
+    query.limit,
+  ]);
+};
+
 // Compose the DictSource onto createLazyAsyncSource. The harness owns
 // the prime()/status() state machine and the memoised open, so for a
 // SQLite source:
@@ -190,5 +241,7 @@ export const createSqliteDictSource = (
     load: deps.openDb,
     parse: db => db,
     lookup: (db, word) => selectByKey(db, normalizeKey(word), deps.format),
+    existingKeys: selectExistingKeys,
+    nearWords: selectNearWords,
     logger: deps.logger,
   });

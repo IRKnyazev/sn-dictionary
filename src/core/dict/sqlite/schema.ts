@@ -153,6 +153,25 @@ export const SELECT_ENTRIES_BY_KEY_WITH_ALIASES =
   "FROM aliases a JOIN entries e ON e.rowid = a.entry_rowid WHERE a.key = ? AND e.definition <> ''" +
   ') ORDER BY src, ord';
 
+// Which of `count` folded keys have an entry (and, in a slug with an
+// aliases table, an alias). Used by the Portuguese fallback to test many
+// guessed spellings in one round trip. With aliases the keys bind twice.
+export const selectExistingKeysSql = (count: number, aliases: boolean): string => {
+  const marks = new Array<string>(count).fill('?').join(', ');
+  const entries = `SELECT key FROM entries WHERE key IN (${marks}) AND definition <> ''`;
+  return aliases
+    ? `${entries} UNION SELECT key FROM aliases WHERE key IN (${marks})`
+    : entries;
+};
+
+// "Did you mean": headwords in a key range (a prefix and the prefix plus
+// U+FFFF) within a length band, in key order. The range rides the key
+// index, so it reads at most `limit` rows. Binds lower bound, upper
+// bound, minimum length, maximum length, limit.
+export const SELECT_NEAR_WORDS =
+  'SELECT key, word FROM entries WHERE key >= ? AND key < ? ' +
+  "AND length(key) BETWEEN ? AND ? AND definition <> '' ORDER BY key LIMIT ?";
+
 // Insert a CSV entry (5-col, with phonetic — bound NULL when absent).
 export const INSERT_CSV_ENTRY =
   'INSERT INTO entries (key, word, definition, format, phonetic) ' +

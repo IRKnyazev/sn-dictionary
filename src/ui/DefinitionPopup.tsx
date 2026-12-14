@@ -178,6 +178,38 @@ export default function DefinitionPopup(): React.JSX.Element {
 
   useEffect(() => subscribe(setState), []);
 
+  // "Did you mean": once a lookup has finished with no hit, ask for close
+  // headwords (actions.suggestWords) and offer them under the not-found
+  // line. Cleared on every new result.
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const missedFor =
+    state.visible &&
+    state.kind === 'result' &&
+    state.result.hits.length === 0 &&
+    (state.result.loading ?? []).length === 0
+      ? state.result.queriedFor
+      : null;
+  useEffect(() => {
+    setSuggestions([]);
+    const suggest = getPopupActions()?.suggestWords;
+    if (missedFor === null || missedFor.trim() === '' || suggest === undefined) {
+      return undefined;
+    }
+    let cancelled = false;
+    suggest(missedFor)
+      .then(words => {
+        if (!cancelled) {
+          setSuggestions(words);
+        }
+      })
+      .catch(() => {
+        // No suggestions; the not-found line stands alone.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missedFor]);
+
   // The word the current result was queried for — the edit field's seed.
   const queriedFor =
     state.visible && state.kind === 'result' ? state.result.queriedFor : '';
@@ -1126,6 +1158,27 @@ export default function DefinitionPopup(): React.JSX.Element {
                   <Text style={styles.notFound}>
                     {`${t('popup.notFoundFor')} "${state.result.queriedFor}".`}
                   </Text>
+                  {suggestions.length > 0 ? (
+                    <View style={styles.suggestRow}>
+                      <Text style={styles.suggestLabel}>{t('popup.didYouMean')}</Text>
+                      {suggestions.map(word => (
+                        <Pressable
+                          key={word}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t('popup.lookUp')}: ${word}`}
+                          onPress={() => {
+                            getPopupActions()
+                              ?.relookup(word)
+                              .catch(() => {
+                                /* the relookup pipeline surfaces its own failures */
+                              });
+                          }}
+                          style={styles.suggestChip}>
+                          <Text style={styles.suggestChipLabel}>{word}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
                   {noteActions !== null ? (
                     renderResultActions()
                   ) : showAddForm ? (

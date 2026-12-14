@@ -21,7 +21,13 @@
 // StarDict .idx with 200k–2M entries) and keep the UI responsive
 // during background priming.
 
-import type {DictEntry, DictSource, DictSourceStatus} from '../lookup';
+import type {
+  DictEntry,
+  DictSource,
+  DictSourceStatus,
+  NearWord,
+  NearWordsQuery,
+} from '../lookup';
 
 export type LazyAsyncSourceDeps<TLoaded, TParsed> = {
   // Display name for the popup section label.
@@ -46,6 +52,12 @@ export type LazyAsyncSourceDeps<TLoaded, TParsed> = {
     parsed: TParsed,
     word: string,
   ) => DictEntry | null | Promise<DictEntry | null>;
+  // Optional batch key probe and "did you mean" range read (see
+  // DictSource.existingKeys / nearWords). When given, the source exposes
+  // them, loading first like a lookup; a source that is absent answers
+  // with nothing.
+  existingKeys?: (parsed: TParsed, keys: string[]) => Promise<string[]>;
+  nearWords?: (parsed: TParsed, query: NearWordsQuery) => Promise<NearWord[]>;
   logger?: {warn: (msg: string) => void};
 };
 
@@ -120,9 +132,28 @@ export const createLazyAsyncSource = <TLoaded, TParsed>(
     return lastOutcome;
   };
 
+  // Load, then run `read` on the parsed dict; an absent source gives
+  // `empty`.
+  const withParsed = async <T>(read: (p: TParsed) => Promise<T>, empty: T): Promise<T> => {
+    await ensureLoaded();
+    return parsed === null ? empty : read(parsed);
+  };
+  const existingKeysFn = deps.existingKeys;
+  const nearWordsFn = deps.nearWords;
+
   return {
     name: deps.name,
     status,
+    ...(existingKeysFn !== undefined && {
+      existingKeys: (keys: string[]): Promise<string[]> =>
+        keys.length === 0
+          ? Promise.resolve([])
+          : withParsed(p => existingKeysFn(p, keys), [] as string[]),
+    }),
+    ...(nearWordsFn !== undefined && {
+      nearWords: (query: NearWordsQuery): Promise<NearWord[]> =>
+        withParsed(p => nearWordsFn(p, query), [] as NearWord[]),
+    }),
     async prime(): Promise<void> {
       // Same memoised path as lookup(); just doesn't probe a word.
       await ensureLoaded();

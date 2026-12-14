@@ -2,11 +2,25 @@ import React from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
 import {closeSettings, getPopupActions, type ResultSnapshot} from './popupController';
 import type {DictPref} from '../core/dict/sqlite/settings';
+import {folderLabel, nextWordForms, type WordForms} from '../core/dict/dictProfiles';
 import {exportRootParent} from '../core/dict/sqlite/exportDbs';
 import ExportSection from './ExportSection';
 import HistorySection from './HistorySection';
 import {popupStyles as styles} from './popupStyles';
-import {t} from '../i18n/i18n';
+import {t, tf} from '../i18n/i18n';
+
+const FORMS_LABEL: Record<WordForms, 'settings.formsEn' | 'settings.formsPt' | 'settings.formsOff'> = {
+  en: 'settings.formsEn',
+  pt: 'settings.formsPt',
+  off: 'settings.formsOff',
+};
+const FORMS_NAME: Record<WordForms, 'settings.formsEnName' | 'settings.formsPtName' | 'settings.formsOffName'> = {
+  en: 'settings.formsEnName',
+  pt: 'settings.formsPtName',
+  off: 'settings.formsOffName',
+};
+
+type DictScope = {folder: string | null; own: boolean};
 
 // The Settings-Panel dictionary manager (F3). Renders INSIDE styles.card —
 // the DefinitionPopup supplies the backdrop + card. A title + Back button
@@ -53,16 +67,29 @@ export default function SettingsPanel(props: {
   // ADR-0013: the notes spoiler shield (default on). null until loaded, or
   // when notes aren't available (the section is then hidden).
   const [spoilerShield, setSpoilerShield] = React.useState<boolean | null>(null);
+  // Which list the dictionary section edits: the main list, or the open
+  // book's folder's own list (dictProfiles). `scope` is null until loaded
+  // and when the engine has no folder support; `useFolder` picks the list.
+  const [scope, setScope] = React.useState<DictScope | null>(null);
+  const [useFolder, setUseFolder] = React.useState<boolean>(false);
+  const folder = useFolder && scope !== null ? scope.folder : null;
 
   // Re-fetch the current order+enablement (shared by the mount effect and
   // the post-delete refresh — F7). Null actions / a rejection leave the
   // current list untouched (no crash). `cancelledRef` guards a stale async
   // resolving after unmount.
   const cancelledRef = React.useRef(false);
-  const refreshList = React.useCallback((): void => {
-    getPopupActions()
-      ?.listDictPrefs()
-      .then(loaded => {
+  // The list for a scope: the folder's (listDictPrefs(folder)) or the main
+  // one (listDictPrefs()).
+  const loadList = (forFolder: string | null): Promise<DictPref[]> | undefined => {
+    const actions = getPopupActions();
+    return forFolder === null
+      ? actions?.listDictPrefs()
+      : actions?.listDictPrefs(forFolder);
+  };
+  const refreshList = React.useCallback((forFolder: string | null): void => {
+    loadList(forFolder)
+      ?.then(loaded => {
         if (!cancelledRef.current) {
           setPrefs(loaded);
           setDirty(false);
@@ -77,7 +104,8 @@ export default function SettingsPanel(props: {
   // Re-fetch the current order+enablement on every mount (EC6): a detached
   // import may have landed since the panel last opened, so the list must
   // reflect the live registry, not a stale snapshot. Null actions (engine
-  // not yet wired) -> empty list, no crash.
+  // not yet wired) -> empty list, no crash. When the open book's folder
+  // has its own list, that list opens first.
   React.useEffect(() => {
     cancelledRef.current = false;
     let cancelled = false;
@@ -85,13 +113,25 @@ export default function SettingsPanel(props: {
     if (!actions) {
       return;
     }
-    actions
-      .listDictPrefs()
-      .then(loaded => {
-        if (!cancelled) {
-          setPrefs(loaded);
-          setDirty(false);
+    const scopeLoaded: Promise<DictScope | null> = actions.dictScope
+      ? actions.dictScope().catch(() => null)
+      : Promise.resolve(null);
+    scopeLoaded
+      .then(loadedScope => {
+        if (cancelled) {
+          return undefined;
         }
+        const own = loadedScope !== null && loadedScope.own && loadedScope.folder !== null;
+        setScope(loadedScope);
+        setUseFolder(own);
+        return (own ? actions.listDictPrefs(loadedScope?.folder ?? undefined) : actions.listDictPrefs()).then(
+          loaded => {
+            if (!cancelled) {
+              setPrefs(loaded);
+              setDirty(false);
+            }
+          },
+        );
       })
       .catch(() => {
         // The engine surfaces its own errors; the panel just shows an
@@ -153,7 +193,7 @@ export default function SettingsPanel(props: {
           if (!cancelledRef.current && result.sourcesAtRisk) {
             setSourcesLeftWarning(true);
           }
-          refreshList();
+          refreshList(folder);
         });
       })
       .catch(() => {
@@ -185,18 +225,24 @@ export default function SettingsPanel(props: {
       return;
     }
     const actions = getPopupActions();
-    const persist = actions?.setDictPrefs;
-    if (!persist) {
+    if (!actions?.setDictPrefs) {
       return;
     }
+    const savingFolder = folder;
     setSaving(true);
-    persist(prefs)
+    (savingFolder === null
+      ? actions.setDictPrefs(prefs)
+      : actions.setDictPrefs(prefs, savingFolder)
+    )
       .then(() => {
         if (cancelledRef.current) {
           return;
         }
         setDirty(false);
         setSaveStatus('saved');
+        if (savingFolder !== null) {
+          setScope(current => (current === null ? current : {...current, own: true}));
+        }
       })
       .catch(() => {
         if (!cancelledRef.current) {
@@ -214,6 +260,47 @@ export default function SettingsPanel(props: {
     const next = prefs.slice();
     next[index] = {...next[index], enabled: !next[index].enabled};
     commit(next);
+  };
+
+  // Cycle a dictionary's word forms: English -> Portuguese -> Off.
+  const cycleForms = (index: number): void => {
+    const next = prefs.slice();
+    next[index] = {...next[index], forms: nextWordForms(next[index].forms ?? 'off')};
+    commit(next);
+  };
+
+  // Show the main list or the folder's (a folder without its own list
+  // starts from a copy of the main one). Only offered with no unsaved
+  // edits, so switching never drops changes.
+  const switchScope = (toFolder: boolean): void => {
+    if (dirty || toFolder === useFolder || scope === null || scope.folder === null) {
+      return;
+    }
+    setUseFolder(toFolder);
+    setSaveStatus(null);
+    refreshList(toFolder ? scope.folder : null);
+  };
+
+  // Drop the folder's own list: its books use the main list again.
+  const useMainListHere = (): void => {
+    const actions = getPopupActions();
+    if (!actions?.clearFolderDicts || scope === null || scope.folder === null) {
+      return;
+    }
+    actions
+      .clearFolderDicts(scope.folder)
+      .then(() => {
+        if (cancelledRef.current) {
+          return;
+        }
+        setScope({...scope, own: false});
+        setUseFolder(false);
+        setSaveStatus(null);
+        refreshList(null);
+      })
+      .catch(() => {
+        // The engine logs the failure; the folder keeps its list.
+      });
   };
 
   // Swap a row with its neighbour. Only ever called from a rendered arrow,
@@ -318,6 +405,45 @@ export default function SettingsPanel(props: {
         <Text style={styles.settingsSectionTitle}>
           {t('settings.dictionaries')}
         </Text>
+        {/* Which list: every book, or the open book's folder. */}
+        {scope !== null && scope.folder !== null ? (
+          <View style={styles.settingsScopeRow}>
+            {[false, true].map(toFolder => {
+              const selected = toFolder === useFolder;
+              const label = toFolder
+                ? tf('settings.scopeFolder', {name: folderLabel(scope.folder as string)})
+                : t('settings.scopeAll');
+              return (
+                <Pressable
+                  key={toFolder ? 'folder' : 'all'}
+                  accessibilityRole="radio"
+                  accessibilityState={{selected, disabled: dirty && !selected}}
+                  accessibilityLabel={label}
+                  disabled={dirty && !selected}
+                  onPress={() => switchScope(toFolder)}
+                  style={selected ? [styles.settingsScopeChip, styles.settingsScopeChipOn] : styles.settingsScopeChip}>
+                  <Text
+                    numberOfLines={1}
+                    style={selected ? [styles.settingsScopeLabel, styles.settingsScopeLabelOn] : styles.settingsScopeLabel}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {useFolder && scope !== null && !scope.own ? (
+          <Text style={styles.settingsToggleHint}>{t('settings.folderNoList')}</Text>
+        ) : null}
+        {useFolder && scope !== null && scope.own ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.folderUseMain')}
+            onPress={useMainListHere}
+            style={styles.settingsInlineButton}>
+            <Text style={styles.settingsInlineButtonLabel}>{t('settings.folderUseMain')}</Text>
+          </Pressable>
+        ) : null}
         {/* F7-AC3: a removed dict whose source files couldn't be deleted may
             re-import on reload — warn so its return isn't a surprise. */}
         {sourcesLeftWarning ? (
@@ -351,6 +477,15 @@ export default function SettingsPanel(props: {
               </Text>
             </Pressable>
             <View style={styles.dictRowControls}>
+              {pref.forms !== undefined ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('settings.formsLabel')}: ${pref.name}: ${t(FORMS_NAME[pref.forms])}`}
+                  onPress={() => cycleForms(index)}
+                  style={styles.dictFormsChip}>
+                  <Text style={styles.dictFormsLabel}>{t(FORMS_LABEL[pref.forms])}</Text>
+                </Pressable>
+              ) : null}
               {multiDict && index > 0 ? (
                 <Pressable
                   accessibilityRole="button"
@@ -383,6 +518,9 @@ export default function SettingsPanel(props: {
             </View>
           </View>
         ))}
+        {prefs.some(pref => pref.forms !== undefined) ? (
+          <Text style={styles.settingsToggleHint}>{t('settings.formsHint')}</Text>
+        ) : null}
         {prefs.length > 0 && !anyEnabled ? (
           <Text accessibilityRole="alert" style={styles.settingsWarning}>
             {t('settings.allDisabled')}

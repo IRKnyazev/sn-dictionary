@@ -76,6 +76,7 @@ describe('t (popup string lookup)', () => {
       'popup.copyFailed',
       'popup.maximize',
       'popup.restore',
+      'popup.didYouMean',
     ] as const;
     const localeRows = Object.keys(STRINGS);
     expect(localeRows.length).toBeGreaterThan(0);
@@ -123,6 +124,7 @@ describe('t (popup string lookup)', () => {
       'popup.copyFailed',
       'popup.maximize',
       'popup.restore',
+      'popup.didYouMean',
     ].sort();
     expect(enPopupKeys).toEqual(guarded);
   });
@@ -150,6 +152,16 @@ describe('t (popup string lookup)', () => {
       'settings.exportFolder',
       'settings.exportNoSpace',
       'settings.exportPluginDir',
+      'settings.folderNoList',
+      'settings.folderUseMain',
+      'settings.formsEn',
+      'settings.formsEnName',
+      'settings.formsHint',
+      'settings.formsLabel',
+      'settings.formsOff',
+      'settings.formsOffName',
+      'settings.formsPt',
+      'settings.formsPtName',
       'settings.keepPrompt',
       'settings.keepSources',
       'settings.keepSourcesHint',
@@ -167,6 +179,8 @@ describe('t (popup string lookup)', () => {
       'settings.save',
       'settings.saveFailed',
       'settings.saved',
+      'settings.scopeAll',
+      'settings.scopeFolder',
       'settings.sources',
       'settings.title',
     ]);

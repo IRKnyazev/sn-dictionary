@@ -90,8 +90,16 @@ export type PopupActions = {
   // writes a whole reordered/toggled set. The engine (index.js) wires
   // these to the RuntimeHandle's listDictPrefs/setDictPrefs, keeping the
   // panel engine-agnostic (Designer ruling 1).
-  listDictPrefs(): Promise<DictPref[]>;
-  setDictPrefs(prefs: DictPref[]): Promise<void>;
+  // With a folder they read/write that folder's own list (dictProfiles).
+  listDictPrefs(folder?: string): Promise<DictPref[]>;
+  setDictPrefs(prefs: DictPref[], folder?: string): Promise<void>;
+  // The open book's folder and whether it has its own dictionary list;
+  // drop that list. Optional: without them Settings shows the main list
+  // only.
+  dictScope?(): Promise<{folder: string | null; own: boolean}>;
+  clearFolderDicts?(folder: string): Promise<void>;
+  // "Did you mean": close headwords for a word nothing has. Optional.
+  suggestWords?(text: string): Promise<string[]>;
   // F4 — the opt-in source-deletion toggle. Reads/writes the
   // keepSourcesAfterImport app setting (default keep=true). Applies to
   // FUTURE imports only (F4-FR7). Wired by index.js to the user.db

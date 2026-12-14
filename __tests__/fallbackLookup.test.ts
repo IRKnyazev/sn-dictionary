@@ -1,4 +1,4 @@
-import {withLookupFallback} from '../src/core/dict/fallbackLookup';
+import {withLookupFallback, type FormsRound} from '../src/core/dict/fallbackLookup';
 import {createMultiDictLookup} from '../src/core/dict/multiDictLookup';
 import type {
   DictEntry,
@@ -194,5 +194,121 @@ describe('withLookupFallback — streaming snapshots', () => {
     const result = await lookup.lookup('dogs', s => seen.push(s));
     expect(result).toEqual({queriedFor: 'dogs', hits: [], loading: ['Big']});
     expect(seen.every(s => s.loading.includes('Big'))).toBe(true);
+  });
+});
+
+describe('withLookupFallback — word forms per language', () => {
+  // A source that also answers existingKeys from its table.
+  const probedSource = (name: string, table: Record<string, string>): DictSource => ({
+    ...stubSource(name, table),
+    existingKeys: jest.fn(async (keys: string[]) => keys.filter(key => key in table)),
+  });
+  const round = (forms: 'en' | 'pt', sources: DictSource[]): FormsRound => ({
+    forms,
+    lookup: createMultiDictLookup(sources),
+    ...(sources.some(s => s.existingKeys) && {
+      existingKeys: async (keys: string[]) => {
+        const found = await Promise.all(
+          sources.map(s => (s.existingKeys ? s.existingKeys(keys) : Promise.resolve([]))),
+        );
+        return new Set(found.flat());
+      },
+    }),
+  });
+
+  test('English guesses never reach a Portuguese dictionary', async () => {
+    const pt = probedSource('Dicionário', {pare: 'forma de parar', par: 'dois'});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [round('pt', [pt])]);
+    const result = await lookup.lookup('pares');
+    expect(result.hits[0].entry.word).toBe('par');
+    expect(queried(pt)).toEqual(['pares', 'par']);
+  });
+
+  test('Portuguese guesses never reach an English dictionary', async () => {
+    // WordNet lacks "casa": its English round misses, the Portuguese one hits.
+    const wordnet = stubSource('WordNet', {canto: 'a song'});
+    const pt = probedSource('Dicionário', {casa: 'habitação'});
+    const lookup = withLookupFallback(createMultiDictLookup([wordnet, pt]), [
+      round('en', [wordnet]),
+      round('pt', [pt]),
+    ]);
+    const result = await lookup.lookup('casas');
+    expect(result.hits).toEqual([{source: 'Dicionário', entry: entry('casa', 'habitação')}]);
+    // WordNet saw the selection and its English guess only.
+    expect(queried(wordnet)).toEqual(['casas', 'casa']);
+    expect(result.queriedFor).toBe('casas');
+  });
+
+  test('only the Portuguese guesses a dictionary holds are looked up', async () => {
+    const pt = probedSource('Dicionário', {fazer: 'to do'});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [round('pt', [pt])]);
+    const result = await lookup.lookup('«fazê-lo»');
+    expect(result.queriedFor).toBe('fazê-lo');
+    expect(result.hits[0].entry.word).toBe('fazer');
+    expect(queried(pt)).toEqual(['«fazê-lo»', 'fazê-lo', 'fazer']);
+    expect(pt.existingKeys).toHaveBeenCalledTimes(1);
+  });
+
+  test('missing accents are restored', async () => {
+    const pt = probedSource('Dicionário', {ação: 'action', coração: 'heart'});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [round('pt', [pt])]);
+    expect((await lookup.lookup('acao')).hits[0].entry.word).toBe('ação');
+    expect((await lookup.lookup('coracao')).hits[0].entry.word).toBe('coração');
+  });
+
+  test('without existingKeys the rule guesses are tried one at a time, capped', async () => {
+    const pt = stubSource('Dicionário', {falar: 'to speak'});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [round('pt', [pt])]);
+    expect((await lookup.lookup('falaram')).hits[0].entry.word).toBe('falar');
+    // No accent guesses this way.
+    const miss = stubSource('Dicionário', {ação: 'action'});
+    const noProbe = withLookupFallback(createMultiDictLookup([miss]), [round('pt', [miss])]);
+    expect((await noProbe.lookup('acao')).hits).toEqual([]);
+    expect(queried(miss).length).toBeLessThanOrEqual(1 + 12);
+  });
+
+  test('a throwing key probe falls back to one at a time', async () => {
+    const pt = stubSource('Dicionário', {canção: 'song'});
+    const broken: FormsRound = {
+      forms: 'pt',
+      lookup: createMultiDictLookup([pt]),
+      existingKeys: async () => {
+        throw new Error('closed');
+      },
+    };
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [broken]);
+    expect((await lookup.lookup('canções')).hits[0].entry.word).toBe('canção');
+  });
+
+  test('rounds run in the order given', async () => {
+    const wordnet = stubSource('WordNet', {par: 'golf score'});
+    const pt = probedSource('Dicionário', {par: 'dois'});
+    const ptFirst = withLookupFallback(createMultiDictLookup([pt, wordnet]), [
+      round('pt', [pt]),
+      round('en', [wordnet]),
+    ]);
+    expect((await ptFirst.lookup('pars')).hits[0].source).toBe('Dicionário');
+    const enFirst = withLookupFallback(createMultiDictLookup([wordnet, pt]), [
+      round('en', [wordnet]),
+      round('pt', [pt]),
+    ]);
+    expect((await enFirst.lookup('pars')).hits[0].source).toBe('WordNet');
+  });
+
+  test('no rounds at all: clean-up spellings only', async () => {
+    const pt = stubSource('Dicionário', {casa: 'house'});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), []);
+    expect((await lookup.lookup('casas')).hits).toEqual([]);
+    expect((await lookup.lookup('casa,')).hits[0].entry.word).toBe('casa');
+  });
+
+  test('a Portuguese round with nothing new to try misses quietly', async () => {
+    const pt = probedSource('Dicionário', {});
+    const lookup = withLookupFallback(createMultiDictLookup([pt]), [round('pt', [pt])]);
+    expect((await lookup.lookup('xyzq')).hits).toEqual([]);
+    expect((await lookup.lookup('duas casas')).hits).toEqual([]);
+    // Clean-up spellings but no Portuguese word: the round is skipped.
+    expect((await lookup.lookup('R2-D2,')).hits).toEqual([]);
+    expect(pt.existingKeys).not.toHaveBeenCalledWith(expect.arrayContaining(['r2-d2']));
   });
 });

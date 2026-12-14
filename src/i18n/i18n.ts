@@ -59,6 +59,19 @@ export type StringId =
   | 'settings.enableDict'
   | 'settings.disableDict'
   | 'settings.allDisabled'
+  | 'popup.didYouMean'
+  | 'settings.scopeAll'
+  | 'settings.scopeFolder'
+  | 'settings.folderNoList'
+  | 'settings.folderUseMain'
+  | 'settings.formsLabel'
+  | 'settings.formsEn'
+  | 'settings.formsPt'
+  | 'settings.formsOff'
+  | 'settings.formsEnName'
+  | 'settings.formsPtName'
+  | 'settings.formsOffName'
+  | 'settings.formsHint'
   | 'settings.sources'
   | 'settings.keepSources'
   | 'settings.keepSourcesHint'
@@ -215,6 +228,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.enableDict': 'Enable',
     'settings.disableDict': 'Disable',
     'settings.allDisabled': 'All dictionaries are off — lookups return nothing.',
+    'popup.didYouMean': 'Did you mean:',
+    'settings.scopeAll': 'Every book',
+    'settings.scopeFolder': 'This folder: {name}',
+    'settings.folderNoList': 'Books in this folder use the main list. Save here to give the folder a list of its own.',
+    'settings.folderUseMain': 'Use the main list in this folder',
+    'settings.formsLabel': 'Word forms',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': 'Off',
+    'settings.formsEnName': 'English',
+    'settings.formsPtName': 'Portuguese',
+    'settings.formsOffName': 'none',
+    'settings.formsHint': 'EN / PT / Off: which word-form guesses a dictionary gets when a word is not found as written (plurals, verb endings, attached pronouns, missing accents). The same in every folder.',
     'settings.sources': 'Import sources',
     'settings.keepSources': 'Keep source files after import',
     'settings.keepSourcesHint':
@@ -374,6 +400,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.enableDict': '启用',
     'settings.disableDict': '停用',
     'settings.allDisabled': '所有词典均已关闭——查询将无结果。',
+    'popup.didYouMean': '您是不是要找：',
+    'settings.scopeAll': '所有书籍',
+    'settings.scopeFolder': '此文件夹：{name}',
+    'settings.folderNoList': '此文件夹中的书籍使用主列表。在此保存即可为该文件夹设置单独的列表。',
+    'settings.folderUseMain': '此文件夹改用主列表',
+    'settings.formsLabel': '词形',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': '关',
+    'settings.formsEnName': '英语',
+    'settings.formsPtName': '葡萄牙语',
+    'settings.formsOffName': '无',
+    'settings.formsHint': 'EN / PT / 关：查不到原词时，该词典接受哪种语言的词形推测（复数、动词词尾、附着代词、缺失的重音符号）。所有文件夹通用。',
     'settings.sources': '导入源文件',
     'settings.keepSources': '导入后保留源文件',
     'settings.keepSourcesHint': '关闭时，验证导入后将删除侧载文件。',
@@ -528,6 +567,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.enableDict': '啟用',
     'settings.disableDict': '停用',
     'settings.allDisabled': '所有詞典均已關閉——查詢將無結果。',
+    'popup.didYouMean': '您是不是要找：',
+    'settings.scopeAll': '所有書籍',
+    'settings.scopeFolder': '此資料夾：{name}',
+    'settings.folderNoList': '此資料夾中的書籍使用主清單。在此儲存即可為該資料夾設定專屬清單。',
+    'settings.folderUseMain': '此資料夾改用主清單',
+    'settings.formsLabel': '詞形',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': '關',
+    'settings.formsEnName': '英語',
+    'settings.formsPtName': '葡萄牙語',
+    'settings.formsOffName': '無',
+    'settings.formsHint': 'EN / PT / 關：查不到原詞時，該詞典接受哪種語言的詞形推測（複數、動詞詞尾、附著代名詞、缺少的重音符號）。所有資料夾通用。',
     'settings.sources': '匯入來源檔案',
     'settings.keepSources': '匯入後保留來源檔案',
     'settings.keepSourcesHint': '關閉時，驗證匯入後將刪除側載檔案。',
@@ -682,6 +734,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.enableDict': '有効',
     'settings.disableDict': '無効',
     'settings.allDisabled': 'すべての辞書がオフです — 検索結果は表示されません。',
+    'popup.didYouMean': 'もしかして：',
+    'settings.scopeAll': 'すべての本',
+    'settings.scopeFolder': 'このフォルダ：{name}',
+    'settings.folderNoList': 'このフォルダの本はメインのリストを使います。ここで保存すると、このフォルダ専用のリストになります。',
+    'settings.folderUseMain': 'このフォルダでメインのリストを使う',
+    'settings.formsLabel': '語形',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': 'オフ',
+    'settings.formsEnName': '英語',
+    'settings.formsPtName': 'ポルトガル語',
+    'settings.formsOffName': 'なし',
+    'settings.formsHint': 'EN / PT / オフ：語がそのままでは見つからないとき、その辞書で試す語形の推測（複数形、動詞の活用語尾、接語代名詞、アクセント記号の欠落）。すべてのフォルダで共通です。',
     'settings.sources': 'インポート元ファイル',
     'settings.keepSources': 'インポート後に元ファイルを残す',
     'settings.keepSourcesHint':
@@ -839,6 +904,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.enableDict': 'เปิด',
     'settings.disableDict': 'ปิด',
     'settings.allDisabled': 'ปิดพจนานุกรมทั้งหมดแล้ว — การค้นหาจะไม่มีผลลัพธ์',
+    'popup.didYouMean': 'หมายถึง:',
+    'settings.scopeAll': 'หนังสือทุกเล่ม',
+    'settings.scopeFolder': 'โฟลเดอร์นี้: {name}',
+    'settings.folderNoList': 'หนังสือในโฟลเดอร์นี้ใช้รายการหลัก บันทึกที่นี่เพื่อให้โฟลเดอร์มีรายการของตัวเอง',
+    'settings.folderUseMain': 'ใช้รายการหลักในโฟลเดอร์นี้',
+    'settings.formsLabel': 'รูปคำ',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': 'ปิด',
+    'settings.formsEnName': 'อังกฤษ',
+    'settings.formsPtName': 'โปรตุเกส',
+    'settings.formsOffName': 'ไม่มี',
+    'settings.formsHint': 'EN / PT / ปิด: การเดารูปคำที่พจนานุกรมได้รับเมื่อไม่พบคำตามที่เขียน (พหูพจน์ ท้ายคำกริยา สรรพนามที่ติดกับคำกริยา เครื่องหมายเน้นเสียงที่หายไป) ใช้เหมือนกันทุกโฟลเดอร์',
     'settings.sources': 'ไฟล์ต้นทางการนำเข้า',
     'settings.keepSources': 'เก็บไฟล์ต้นทางหลังการนำเข้า',
     'settings.keepSourcesHint':
@@ -997,6 +1075,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.disableDict': 'Uitschakelen',
     'settings.allDisabled':
       'Alle woordenboeken zijn uit — zoekopdrachten geven niets terug.',
+    'popup.didYouMean': 'Bedoelde u:',
+    'settings.scopeAll': 'Elk boek',
+    'settings.scopeFolder': 'Deze map: {name}',
+    'settings.folderNoList': 'Boeken in deze map gebruiken de hoofdlijst. Sla hier op om de map een eigen lijst te geven.',
+    'settings.folderUseMain': 'Hoofdlijst gebruiken in deze map',
+    'settings.formsLabel': 'Woordvormen',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': 'Uit',
+    'settings.formsEnName': 'Engels',
+    'settings.formsPtName': 'Portugees',
+    'settings.formsOffName': 'geen',
+    'settings.formsHint': 'EN / PT / Uit: welke woordvormen een woordenboek probeert als een woord niet letterlijk gevonden wordt (meervouden, werkwoordsuitgangen, aangehechte voornaamwoorden, ontbrekende accenten). Hetzelfde in elke map.',
     'settings.sources': 'Importbronnen',
     'settings.keepSources': 'Bronbestanden behouden na import',
     'settings.keepSourcesHint':
@@ -1157,6 +1248,19 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'settings.disableDict': 'Deaktivieren',
     'settings.allDisabled':
       'Alle Wörterbücher sind aus — Suchen liefern nichts.',
+    'popup.didYouMean': 'Meinten Sie:',
+    'settings.scopeAll': 'Jedes Buch',
+    'settings.scopeFolder': 'Dieser Ordner: {name}',
+    'settings.folderNoList': 'Bücher in diesem Ordner nutzen die Hauptliste. Hier speichern, um dem Ordner eine eigene Liste zu geben.',
+    'settings.folderUseMain': 'Hauptliste in diesem Ordner verwenden',
+    'settings.formsLabel': 'Wortformen',
+    'settings.formsEn': 'EN',
+    'settings.formsPt': 'PT',
+    'settings.formsOff': 'Aus',
+    'settings.formsEnName': 'Englisch',
+    'settings.formsPtName': 'Portugiesisch',
+    'settings.formsOffName': 'keine',
+    'settings.formsHint': 'EN / PT / Aus: welche Wortform-Vermutungen ein Wörterbuch bekommt, wenn ein Wort nicht wörtlich gefunden wird (Plurale, Verbendungen, angehängte Pronomen, fehlende Akzente). In jedem Ordner gleich.',
     'settings.sources': 'Importquellen',
     'settings.keepSources': 'Quelldateien nach Import behalten',
     'settings.keepSourcesHint':

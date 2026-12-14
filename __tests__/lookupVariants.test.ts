@@ -1,7 +1,10 @@
 import {lookupVariants} from '../src/core/dict/lookupVariants';
 import {irregularBase} from '../src/core/dict/englishIrregulars';
 
-const candidates = (text: string): string[] => lookupVariants(text).candidates;
+const candidates = (text: string): string[] => {
+  const variants = lookupVariants(text);
+  return [...variants.candidates, ...variants.english];
+};
 const first = (text: string): string | undefined => candidates(text)[0];
 
 describe('lookupVariants \u2014 selection clean-up', () => {
@@ -53,9 +56,9 @@ describe('lookupVariants \u2014 selection clean-up', () => {
   });
 
   test('a selection that is only punctuation or space has no candidates', () => {
-    expect(lookupVariants('...')).toEqual({display: '...', candidates: []});
-    expect(lookupVariants('   ')).toEqual({display: '', candidates: []});
-    expect(lookupVariants('')).toEqual({display: '', candidates: []});
+    expect(lookupVariants('...')).toEqual({display: '...', candidates: [], english: []});
+    expect(lookupVariants('   ')).toEqual({display: '', candidates: [], english: []});
+    expect(lookupVariants('')).toEqual({display: '', candidates: [], english: []});
   });
 });
 

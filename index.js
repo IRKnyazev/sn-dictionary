@@ -604,8 +604,11 @@ bootstrap(bootstrapPorts, logger)
       // SAME connection right after the save — if that read-back doesn't show
       // the just-saved state, the write isn't being applied at all (a broken
       // transaction), as opposed to a reload-durability issue.
-      listDictPrefs: () =>
-        handle.listDictPrefs().then(p => {
+      dictScope: () => handle.dictScope(),
+      clearFolderDicts: folder => handle.clearFolderDicts(folder),
+      suggestWords: text => handle.suggestWords(text),
+      listDictPrefs: folder =>
+        handle.listDictPrefs(folder).then(p => {
           logger.log(
             `[settings] load <- ${p.length}: ` +
               p
@@ -614,16 +617,16 @@ bootstrap(bootstrapPorts, logger)
           );
           return p;
         }),
-      setDictPrefs: prefs => {
+      setDictPrefs: (prefs, folder) => {
         logger.log(
-          `[settings] save -> ${prefs.length}: ` +
+          `[settings] save${folder === undefined ? '' : ' (folder)'} -> ${prefs.length}: ` +
             prefs
               .map(x => `${x.prefKey}=${x.enabled ? 'on' : 'off'}#${x.sortOrder}`)
               .join(' | '),
         );
-        return handle.setDictPrefs(prefs).then(
+        return handle.setDictPrefs(prefs, folder).then(
           () =>
-            handle.listDictPrefs().then(rb =>
+            handle.listDictPrefs(folder).then(rb =>
               logger.log(
                 '[settings] readback <- ' +
                   rb

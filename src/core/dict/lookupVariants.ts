@@ -13,9 +13,14 @@
 //   2. the cleaned text with a line-break hyphen KEPT ("well-\nknown" ->
 //      "well-known"), when the selection had one;
 //   3. the cleaned text without a possessive ("Rand's" -> "Rand");
-//   4. for a single English word, its likely headwords: a small table of
-//      irregular forms, then WordNet-morphy-style suffix rules ("dogs" ->
-//      "dog", "tried" -> "try", "hopping" -> "hop", "wolves" -> "wolf").
+//   4. (in `english`, kept apart because only dictionaries set to English
+//      word forms see them) for a single English word, its likely
+//      headwords: a small table of irregular forms, then
+//      WordNet-morphy-style suffix rules ("dogs" -> "dog", "tried" ->
+//      "try", "hopping" -> "hop", "wolves" -> "wolf").
+//
+// Portuguese guesses come from portugueseForms, run on `display` by the
+// fallback only when a dictionary is set to Portuguese word forms.
 //
 // Every candidate is only a guess: the caller looks each one up and keeps
 // the first that some dictionary actually has, so a rule that produces a
@@ -34,12 +39,16 @@ export type LookupVariants = {
   // cleaned selection (falls back to the trimmed original when cleaning
   // leaves nothing).
   display: string;
-  // Spellings to try, in order, after the exact text missed. Never
-  // contains the exact text itself (compared by lookup key) and has no
-  // two entries with the same lookup key. The rules yield at most about
-  // seven, and each is one more fan-out over the dictionaries, so a miss
-  // costs a handful of indexed SQLite reads per source.
+  // Clean-up spellings to try, in order, after the exact text missed,
+  // in every dictionary. Never contains the exact text itself (compared
+  // by lookup key) and has no two entries with the same lookup key.
   candidates: string[];
+  // English headword guesses, tried after `candidates` and only in
+  // dictionaries set to English word forms. No key of the exact text or
+  // of `candidates`, no repeats. The rules yield at most about seven,
+  // and each is one more fan-out over those dictionaries, so a miss costs
+  // a handful of indexed SQLite reads per source.
+  english: string[];
 };
 
 // Soft hyphen, zero-width space / non-joiner / joiner, word joiner, BOM.
@@ -167,28 +176,32 @@ const inflectionCandidates = (word: string): string[] => {
   return out;
 };
 
+// Drop entries whose lookup key is empty or already in `seen` (which
+// collects the keys kept).
+const fresh = (words: string[], seen: Set<string>): string[] => {
+  const out: string[] = [];
+  for (const word of words) {
+    const key = normalizeKey(word);
+    if (key === '' || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(word);
+  }
+  return out;
+};
+
 export const lookupVariants = (text: string): LookupVariants => {
   const trimmed = text.trim();
   const cleaned = clean(text, false);
   const display = cleaned !== '' ? cleaned : trimmed;
 
-  const ordered: string[] = [cleaned, clean(text, true)];
   const possessive = POSSESSIVE.exec(cleaned);
   const base = possessive !== null ? possessive[1] : cleaned;
-  ordered.push(base);
-  if (ENGLISH_WORD.test(base)) {
-    ordered.push(...inflectionCandidates(base.toLowerCase()));
-  }
-
   const seen = new Set<string>([normalizeKey(trimmed)]);
-  const candidates: string[] = [];
-  for (const candidate of ordered) {
-    const key = normalizeKey(candidate);
-    if (key === '' || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    candidates.push(candidate);
-  }
-  return {display, candidates};
+  const candidates = fresh([cleaned, clean(text, true), base], seen);
+  const english = ENGLISH_WORD.test(base)
+    ? fresh(inflectionCandidates(base.toLowerCase()), seen)
+    : [];
+  return {display, candidates, english};
 };

@@ -36,9 +36,29 @@ describe('tokenize', () => {
     ]);
     expect(tokenize('')).toEqual([]);
   });
+
+  it('guillemets, dialogue dashes and ¿ ¡ open speech', () => {
+    const starts = (text: string) => tokenize(text).map(t => t.start);
+    expect(starts('disse «Então João')).toEqual([true, true, false]);
+    expect(starts('disse ‹Então João')).toEqual([true, true, false]);
+    expect(starts('sagte „Dann Hans')).toEqual([true, true, false]);
+    expect(starts('disse — Então João')).toEqual([true, true, false]);
+    expect(starts('dijo – Entonces Juan')).toEqual([true, true, false]);
+    expect(starts('dijo ¿Entonces Juan')).toEqual([true, true, false]);
+    expect(starts('dijo ¡Entonces Juan')).toEqual([true, true, false]);
+  });
 });
 
 describe('name tally', () => {
+  it('a word opening speech in guillemets is not taken for a name', () => {
+    expect(
+      names(['Ele disse: «Então João saiu.» Depois disse «Então Maria ficou.» Depois viu João e Maria.']),
+    ).toEqual([
+      {name: 'João', count: 2},
+      {name: 'Maria', count: 2},
+    ]);
+  });
+
   it('finds names seen mid-sentence, counting sentence starts too', () => {
     expect(
       names([

@@ -30,8 +30,10 @@ const NEVER = new Set(['i', "i'm", "i'll", "i've", "i'd", 'mr', 'mrs', 'ms', 'dr
 // Capitalized words that never begin a name ("I Rand" is "I" + "Rand").
 const NEVER_FIRST = new Set(['a', 'i', "i'm", "i'll", "i've", "i'd"]);
 
-// What ends a sentence or opens quoted speech, between two words.
-const STARTS_SENTENCE = /[.!?:"([\u201C\u2026]/;
+// What ends a sentence or opens quoted speech, between two words: also
+// the guillemets and dialogue dashes of Portuguese, French and Spanish
+// books (« ‹ „ — –), and Spanish ¿ ¡.
+const STARTS_SENTENCE = /[.!?:"([\u201C\u201E\u2026\u00AB\u2039\u2013\u2014\u00BF\u00A1]/;
 // A single quote opening speech (\u2018 is made ' with the page text):
 // after a space, or first. An apostrophe inside a word never gets here.
 const OPENS_QUOTE = /(^|\s)'$/;
