@@ -15,6 +15,7 @@ A Supernote plugin that adds offline English-word lookup to handwritten notes an
 - **Bilingual UI chrome.** The plugin name on the plugin manager card, the **Lookup** toolbar label, and every popup label (`Synonyms:`, `OCR:`, `No definition found for…`, `Close`) localise into Simplified Chinese, Traditional Chinese, Japanese, Thai, Dutch, and German based on the device's system locale. The dictionary content stays English; the surrounding chrome doesn't.
 - **Case- and whitespace-insensitive.** "Anatomy", "anatomy", and "  ANATOMY  " all hit the same entry.
 - **Forgiving selections.** If the exact selection finds nothing, the lookup retries without the punctuation around it (`dog,` `"Aragorn"`), soft or line-break hyphens, or a possessive (`Rand's` → `Rand`), then, for English words, the plural/past-tense/comparative base (`dogs` → `dog`, `ran` → `run`, `happiest` → `happy`). The exact word always wins when a dictionary has it. See [ADR-0012](docs/adr/0012-lookup-fallback-variants.md).
+- **Your own notes on characters, places and spells.** Add a note to any looked-up word, even one the dictionary knows ("Light", "Will"): a summary, nicknames, a type, and page-stamped lines that remember where you wrote them. Edit, rename and delete them; find every mention in the book; browse them all in the glossary. Each series of books gets its own glossary, so names never mix across series. See [Reading companion](#reading-companion).
 - **Bring-your-own dictionary** *(shipped)* — drop a **StarDict** folder or a **CSV** file into `MyStyle/SnDict/` and the plugin imports it into its own SQLite DB at startup (native, off-thread; **source files are kept by default** — a Settings toggle / first-run prompt lets you opt in to deleting them after a verified import). User dictionaries precede the base on lookup, so your terms shadow generic ones, and a `meta.json` sidecar can name the dict, set its language, and (for CSV) map columns including an optional phonetic field. A separate prebuilt custom `.snplg` via an in-browser converter (Prong B) may still come later.
 
 ## Demo
@@ -70,12 +71,27 @@ Lookup is ready in well under a second after the plugin process spins up — the
 sqlite3 vocab.db "SELECT word, usage, book, timestamp FROM lookups ORDER BY timestamp"
 ```
 
+For tools made for Kindle's Vocabulary Builder (flashcard importers, Anki add-ons), Settings → **Lookup history** → **Make a Kindle copy** writes `EXPORT/SnDict/Kindle/vocab.db` with Kindle's own tables (`WORDS`, `LOOKUPS`, `BOOK_INFO`, `DICT_INFO`), rebuilt from the history each time. See the [ADR-0011 addendum](docs/adr/0011-lookup-history-vocab-db.md#addendum-2026-12-14-a-kindle-format-copy).
+
+## Reading companion
+
+Long fiction is full of invented names. SnDict lets you keep your own notes on them, right in the lookup popup ([ADR-0013](docs/adr/0013-reading-companion-notes.md)).
+
+- **Add a note** under any result: a name, a summary, nicknames (comma-separated; looking up any of them opens the same note), and a type (Character, Place, Magic, Group, Item, Term). The first note in a book asks once **which series the book is in**, suggesting the series of other books in the same folder, or a new one named after the folder. Notes in a series show only in that series' books; notes in **General** show everywhere. Words you saved before this version are in General.
+- **Update it as the story goes on.** **Edit** changes the name (the old name stays as a nickname), summary, nicknames or type; **Add line** adds a page-stamped line ("p. 210: revealed as a Forsaken"). The note keeps a trail of when and where it was created, edited and added to; tap a page to jump back there, even in another book of the series.
+- **Spoiler shield** (Settings → Notes, on by default): lines you wrote later in this book than the page you're on stay hidden until you tap **Show**.
+- **Find in book**: every page that mentions the name or a nickname, with the first mention and a snippet per page, tap to jump. Mentions after your page stay behind **Show** while the shield is on. Works in documents with text (EPUB, PDF), not in handwritten notes.
+- **Glossary** (the sidebar button, in notes and documents): every note in this book's series and General, or in all series, with search, a type filter, and sorting A–Z, by latest change or by first page. Change the book's series, rename a series or delete an empty one, and **Export glossary** to `EXPORT/SnDict/Glossary - <name>.md` (to read) and `.csv` (for a spreadsheet).
+- **Names you might want to note** (Glossary → This book, in a document): names that keep coming up in the pages you've read so far, never further on, and that aren't notes yet. Tap one to add a note.
+
 ## Settings
 
 Tap the **gear (⚙)** in the top-right of any lookup popup to open Settings. Edits are staged locally and only written when you tap **Save** (a "Settings saved" line confirms); **Back** returns to the definition.
 
 - **Dictionaries** — every active source (the bundled WordNet, your saved words, and each imported dict) shows with a checkbox. Tap a row to enable/disable it; disabled sources are skipped on lookup (turning them all off warns you). With two or more dictionaries the **↑ / ↓** arrows reorder precedence — results appear in this order, so move the dictionary you want first to the top. An imported dictionary also has a **Remove** button: it confirms (naming the dictionary), then deletes its database and any leftover source files. If a source file can't be deleted, you're warned the dict may reappear on the next reload.
 - **Import sources** — the **Keep source files after import** toggle decides whether the files you dropped in `MyStyle/SnDict/` are kept after the dictionary is built, or deleted once the import is verified (default: keep). The same choice is offered once, the first time you import.
+- **Notes** — the spoiler shield for notes (see [Reading companion](#reading-companion)).
+- **Lookup history** — **Make a Kindle copy** of the lookup history (see above).
 - **Backup** — **Export** copies the bundled `base.db`, your `user.db` (saved words + settings), and every imported dictionary to a folder you choose under `MyStyle/`. **Restore** copies those DBs back over the live ones — reopen the plugin afterwards to finish. `base.db` is included in an export but is never overwritten on restore (it ships with the plugin).
 - **Copy** — in the definition popup, the **Copy** button puts the headword plus the current tab's text (definition or thesaurus) on the device's system clipboard for pasting into other apps. Pasting into handwritten notes isn't supported — the firmware's note-element clipboard isn't exposed to plugins.
 
@@ -329,6 +345,7 @@ src/
   buttons/
     registerNoteLassoButton.ts   type:2 lasso button (NOTE, editDataTypes:[0])
     registerDocSelectButton.ts   type:3 selection button (DOC)
+    registerGlossaryButton.ts    type:1 sidebar button (NOTE + DOC): the glossary
     buttonCommon.ts              shared types + resolveIconUri helper
   core/
     reentrancyGuard.ts           module-level guard, sync-release-before-await
@@ -338,7 +355,12 @@ src/
       multiDictLookup.ts         registry: fan out over sources, return the union
       userDictDiscovery.ts       scan MyStyle/SnDict → StarDict import-job descriptors
       sqlite/                    the LIVE engine: db port, sqliteDictSource, provision,
-                                 bootstrap, buildBaseDb, thesaurus, import orchestration
+                                 bootstrap, buildBaseDb, thesaurus, import orchestration;
+                                 notes.ts / notesSource.ts (notes in user.db),
+                                 lookupHistory.ts / kindleVocab.ts (vocab.db, Kindle copy)
+    notes/                       reading companion (ADR-0013): types, reading place,
+                                 noteActions (popup ports), bookSearch (find in book,
+                                 name scan), nameSuggestions, exportGlossary
       stardict/                  BUILD-TIME parsers (used by build:base-db + tests)
         parseIfo.ts / parseIdx.ts / parseSyn.ts / dictReader.ts / stardictDict.ts
         writeStardict.ts         StarDict writer used by tests
@@ -358,6 +380,9 @@ src/
     popupController.ts           module-level state + subscribe; getCurrentState
                                  for initial value (avoids React commit-phase warn)
     wordnetFormatter.ts          parses raw WordNet entry → senses[]; labelForPos
+    SettingsPanel.tsx            dictionaries, sources, notes, history, backup
+    notes/                       NoteCard, NoteForm, LineForm, FindPanel,
+                                 GlossaryPanel, NameSuggestions
   android/                       Gradle project: vendored SQLite module +
                                  com/sndict/imports/* (the native Kotlin StarDict importer)
 scripts/

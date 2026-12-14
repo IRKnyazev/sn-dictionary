@@ -3,6 +3,7 @@
 // be copied over USB. Pure: the caller supplies the notes and the
 // localized words; index.js writes the files.
 
+import {bookTitle} from './readingPlace';
 import {NOTE_CATEGORIES, type Note, type NoteCategory, type NoteEvent} from './types';
 
 // The localized words of the Markdown file. The CSV keeps English column
@@ -38,13 +39,6 @@ const MAX_NAME_CHARS = 80;
 const BOM = String.fromCharCode(0xfeff);
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
-// The file name of a book, without its folder or extension.
-export const bookTitle = (path: string): string => {
-  const base = path.slice(path.lastIndexOf('/') + 1);
-  const dot = base.lastIndexOf('.');
-  return dot > 0 ? base.slice(0, dot) : base;
-};
 
 // "Glossary - <name>.<ext>", with the characters a file name can't hold
 // taken out.

@@ -15,7 +15,7 @@
 // Timestamps are milliseconds since 1970, as on a Kindle. The history
 // stores no author or page, so authors and pos are empty.
 
-import {bookTitle} from '../../notes/exportGlossary';
+import {bookTitle} from '../../notes/readingPlace';
 import type {OpenSqliteDb, SqlParam, SqliteDb} from './db';
 import {CREATE_LOOKUPS_TABLE, LOOKUPS_JOURNAL_MODE} from './schema';
 import {normalizeKey} from '../normalizeKey';

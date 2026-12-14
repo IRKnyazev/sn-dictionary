@@ -2,7 +2,6 @@
 
 import {
   CSV_COLUMNS,
-  bookTitle,
   csvField,
   describeExport,
   escapeMarkdown,
@@ -88,12 +87,6 @@ describe('names and paths', () => {
     expect(exportFileName(' / . ', 'md')).toBe('Glossary - Untitled.md');
     const long = exportFileName('x'.repeat(200), 'md');
     expect(long).toBe(`Glossary - ${'x'.repeat(80)}.md`);
-  });
-
-  it('names a book by its file name', () => {
-    expect(bookTitle(EYE)).toBe('Eye of the World');
-    expect(bookTitle('/a/.hidden')).toBe('.hidden');
-    expect(bookTitle('noext')).toBe('noext');
   });
 
   it('describes where the files went from where storage begins', () => {

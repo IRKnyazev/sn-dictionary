@@ -1,6 +1,6 @@
 # ADR-0013: Reading companion — your own notes on characters, places and spells
 
-- Status: proposed (design for review; nothing below is built yet except where marked)
+- Status: accepted. Built on `feat/reading-companion`; the device checks below are still to do.
 - Date: 2026-12-14
 - Relates to: ADR-0005 (user.db first in source order), ADR-0009 (additive user.db tables), ADR-0011 (book/page context for a lookup), ADR-0012 (lookup fallback, shipped)
 
@@ -31,93 +31,102 @@ The moments, roughly in order of how often they happen:
 | Picking a book up after a break | **Browse the glossary**: characters so far, by type, A–Z or by first appearance |
 | Sharing with a book club, or reading notes on a computer | **Export** the glossary (Markdown/CSV); a fan-made glossary can already be imported as a CSV dictionary today |
 
-Lower-priority ideas: a type chip (Character / Place / Magic / Faction / Item / Term) for filtering; a pronunciation field for invented names (`entries.phonetic` already exists); "names you might want to note" (capitalised words that appear often in this book and aren't in any dictionary); "see also" links between entries; Supernote keywords for notes written in a NOTE file (`PluginFileAPI.insertKeyWord`), so the device's own keyword index finds them.
+Lower-priority ideas: a type chip (Character / Place / Magic / Group / Item / Term) for filtering (built); "names you might want to note" (built); a pronunciation field for invented names (`entries.phonetic` already exists); "see also" links between notes; Supernote keywords for notes written in a NOTE file (`PluginFileAPI.insertKeyWord`), so the device's own keyword index finds them.
 
-## Decision (proposed)
+## Decision
 
-Turn the user's saved words into **notes**: one per name, editable, with a trail of where they were written, and a search of the current book. Build it in four phases so the editing problem is fixed first.
+Turn the user's saved words into **notes**: one per name, editable and renameable, with nicknames, a type, and a trail of where each was written and changed. Notes live in **glossaries**: *General*, shown in every book, and one per **series**, shown only in that series' books, so one series' characters never turn up in another's. Around the notes: Find in this book, a glossary browser, export, and name suggestions.
 
-### Data model — additive migration of user.db (the ADR-0009 pattern, anchored on `user_meta`)
+The owner's answers to the open questions: series glossaries rather than one global glossary or one per book; the series is asked once per book, suggested from the book's folder; existing saved words go to General; a renamed note keeps its old name as a nickname, and any number of nicknames lead to the same note; page-stamped lines plus an editable summary; the spoiler shield is on by default.
+
+### Data model: additive migration of user.db (the ADR-0009 pattern)
 
 ```sql
--- 1. One row per key. Existing duplicates are merged (bodies concatenated
---    oldest-first; oldest created_at kept), so no saved text is lost.
+CREATE TABLE IF NOT EXISTS glossaries (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL);
+-- id 1 is General: seeded by the migration, never renamed or deleted.
+CREATE TABLE IF NOT EXISTS glossary_books (
+  book TEXT PRIMARY KEY,       -- full path of the file
+  title TEXT NOT NULL,         -- its file name, to find a moved book again
+  glossary_id INTEGER NOT NULL,-- 1 (General) = "no series"
+  added_at TEXT NOT NULL);
+
+ALTER TABLE entries ADD COLUMN glossary_id INTEGER NOT NULL DEFAULT 1;  -- existing words land in General
 ALTER TABLE entries ADD COLUMN updated_at TEXT;
-ALTER TABLE entries ADD COLUMN category  TEXT;   -- character | place | magic | faction | item | term | NULL
+ALTER TABLE entries ADD COLUMN category TEXT;  -- character | place | magic | group | item | term | NULL
+-- After merging the duplicates insert-only saving left (bodies joined oldest
+-- first, nothing lost): one note per name per glossary.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_glossary_key ON entries(glossary_id, key);
 
--- 2. Aliases, the same shape imported dictionaries already use. With this
---    table present, sqliteDictSource switches to its aliases query
---    automatically, so "Strider" finds Aragorn's note.
-CREATE TABLE IF NOT EXISTS aliases (key TEXT NOT NULL, entry_rowid INTEGER NOT NULL, word TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_aliases_key ON aliases(key);
-
--- 3. The trail: where and when an entry was created, changed or added to.
-CREATE TABLE IF NOT EXISTS entry_events (
+CREATE TABLE IF NOT EXISTS note_aliases (key TEXT NOT NULL, entry_rowid INTEGER NOT NULL, word TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS note_events (
   entry_rowid INTEGER NOT NULL,
-  kind        TEXT NOT NULL,   -- created | edited | renamed | note
-  at          TEXT NOT NULL,   -- ISO-8601, like entries.created_at
-  book        TEXT,            -- getCurrentFilePath(); NULL when unknown
-  page        INTEGER,         -- getCurrentPageNum(), 0-based
-  total_pages INTEGER,         -- getCurrentTotalPages() at that moment (EPUB pages reflow)
-  anchor      TEXT,            -- sentence around the term on that page (sentenceAround, ADR-0011)
-  text        TEXT             -- note: the line; edited: the previous body; renamed: the previous name
-);
-CREATE INDEX IF NOT EXISTS idx_entry_events_entry ON entry_events(entry_rowid);
+  kind TEXT NOT NULL,          -- created | edited | renamed | note
+  at TEXT NOT NULL,            -- ISO-8601
+  book TEXT, page INTEGER,     -- full path; 0-based page
+  total_pages INTEGER,         -- page count then (EPUB pages reflow)
+  anchor TEXT,                 -- the sentence around the term on that page
+  text TEXT);                  -- note: the line; edited: the old summary; renamed: the old name
 ```
 
-- Notes stay in `entries`, so the existing User source, lookup order (User first) and Settings → Export/Restore keep working unchanged.
-- `entry_rowid` points at `entries`' implicit rowid, as imported dictionaries' aliases already do. Nothing in the app VACUUMs user.db, and restore copies the file whole; keep it that way.
-- Context (book, page, total, anchor) comes from the same SDK getters as lookup history, with the same 3 s timeouts; any of them can be NULL.
-- One global glossary rather than one per book: a character spans every book of a series, and per-book glossaries would force duplicates. The trail records the book, so "this book only" is a filter, not a scope.
+- Notes stay in `entries`, so Settings → Export/Restore and the CSV plumbing keep working unchanged.
+- The nickname table is `note_aliases`, not `aliases`: `sqliteDictSource` switches to its StarDict merge query when an `aliases` table exists, and an older build reading this user.db should keep its plain query.
+- `note_aliases` and `note_events` point at `entries`' implicit rowid, as imported dictionaries' aliases do. Nothing may VACUUM user.db or rebuild `entries`.
+- Device statements autocommit one at a time (db.ts), so writes are ordered to leave a usable note if the app dies between two: the entry row is written before its nicknames and trail, and deleted after them.
+- Book, page, page count and anchor come from the SDK getters with 3 s deadlines (as lookup history does, ADR-0011); any of them can be NULL.
 
-### Core API (`src/core/dict/sqlite/userEntries.ts`, all total and null-db-degrading like today)
+### Lookup
 
-`saveUserEntry` (insert or update by key, logs `created`/`edited`), `appendNote` (logs `note`), `renameUserEntry` (the old name becomes an alias and the trail logs `renamed`; refuses a name another entry already uses), `deleteUserEntry` (with its aliases and trail), `setAliases`, and `getUserEntryDetails(word)` → `{entry, category, aliases, events}`. The popup fetches details lazily for the User hit (like the thesaurus tab, ADR-0004), so the `DictSource` contract doesn't change.
+A notes source replaces the plain user.db source. A lookup finds notes by name or nickname in the glossaries visible in the open book (its series, then General) and carries the whole notes (summary, nicknames, type, trail) on the hit, so the popup renders them without a second query.
 
 ### Popup
 
-- **"My note" button on every result**, not only "not found": "Add my note" when there is none (headword seeded from the cleaned selection without its possessive), "Edit my note" when there is.
-- **User section** (already first): type chip, summary, then the trail, e.g. *Created p. 12 · Line added p. 87 · Edited p. 140*. Lines added as notes are listed with their page. Each item jumps there: `PluginCommAPI.jumpToPage` in the same book, `PluginFileAPI.openFile(path, page)` for another book.
-- **Edit form**: name (rename), aliases (comma-separated), type chips, summary; **Add a line** as the quick default (one field, page filled in automatically), which keeps typing on e-ink short; **Delete** with a confirm step.
-- **EPUB reflow**: a page number is only valid for the layout it was taken in. If `total_pages` changed since the event, scale the page (`page × now ÷ then`) and look for the anchor sentence within ±3 pages before jumping.
-- **Spoiler shield** (setting, default on): trail lines written in this book after the current page show as "1 line from later pages — show".
-- New UI strings go into all seven locales.
+- **Add note** under every result, dictionary hit or not, with the name seeded from the selection without its possessive. A note shows its type, summary, nicknames ("Also: …") and trail, with **Edit**, **Add line**, **Delete** (native confirm), and **Find in book**.
+- **The form**: name (a rename keeps the old name as a nickname), nicknames (comma-separated), type chips, summary, and where to save it (the book's series or General). In a book never asked about, the form asks **which series the book is in**, once: the series of other books in the same folder first, or a new series named after the folder (or the book, for a generic folder like Document), or no series.
+- **The trail**: created, summary edited, renamed from, and page-stamped lines, each with its page and a jump back there: `jumpToPage` in the same book, `openFile(path, page)` for another. If the page count changed since (an EPUB at another font size), the page is scaled and the anchor sentence looked for within ±3 pages.
+- **Spoiler shield** (Settings, on by default): lines written later in this book than the current page show as "{n} from later pages — Show".
+- Without user.db or the notes tables, notes are shown read-only with a notice.
 
 ### Find in this book
 
-- An action on any result, for user notes and dictionary hits alike: scan `getCurrentDocText(p)` for every page of `getCurrentTotalPages()`. Match the term and its aliases on word boundaries, after the same clean-up the lookup now uses (soft and line-break hyphens, typographic quotes, case, possessive). Results stream into the popup, *Searching… p. 120 / 480 · 14 found*, with Cancel.
-- Results are grouped into **before this page** (with snippets), **this page**, and **after this page** (count only, snippets behind a tap: spoiler shield). The earliest match becomes **First mentioned p. N** on the user note.
-- Keep page text in memory for the open book (a novel is ~1 MB of text) so a second search is instant. Move it to an on-disk cache only if the device measurement says so.
-- DOC files only: handwritten NOTE pages have no text without OCR'ing every page.
+An action on any result and on every note. It reads `getCurrentDocText(p)` for each page in order, matching the name and its nicknames as whole words after cleaning page text (soft and line-break hyphens joined, curly apostrophes straightened). Progress is reported about once a second (each redraw is slow on e-ink), with Stop. Results show the **first mention**, then **earlier pages** with snippets, **this page**, and **later pages** as a count with snippets behind Show while the shield is on; 30 rows, then "{n} more pages". Page text is kept in memory for the open book, so a second search is instant. Handwritten notes are not searched (no page text); after five unreadable pages with no text the search reports "no searchable text".
 
 ### Glossary browser
 
-A **sidebar button** (`PluginSideButton`, NOTE and DOC) opens the plugin view as a list of notes, with a search field, type chips, *This book / All*, and sorting by A–Z, recently edited or first page. Tapping a row opens the same popup as a lookup.
+A sidebar button (NOTE and DOC) opens the plugin view as the glossary: **This book** (its series and General) or **All series** (grouped by glossary, General last). A search over names and nicknames, type chips, and sorting A–Z, by latest change, or by first page in this book. A row opens the note in the popup, with "‹ Glossary" to come back; the view is remembered for the session. Here the open book's series can be changed, a series renamed, or deleted once empty.
 
-### Export (later)
+### Export
 
-A Markdown/CSV glossary in `EXPORT/SnDict/`, next to `vocab.db`. The SDK has no text-file write API (ADR-0011), so this needs a small native writer. Importing a fan-made glossary already works: drop a CSV into `MyStyle/SnDict/`.
+**Export glossary**, on each glossary in the browser, writes two files to `EXPORT/SnDict/`, next to the lookup history, where they can be copied over USB:
 
-## Phases
+- `Glossary - <name>.md`: notes grouped by type, A–Z, with nicknames, summary and page-stamped lines (naming the book when lines come from more than one), in the user's language.
+- `Glossary - <name>.csv`: one row per note with stable English columns (`glossary, name, nicknames, type, summary, lines, created, updated`), a byte-order mark for Excel, RFC 4180 quoting, and cells that a spreadsheet would run as a formula made plain text.
 
-| Phase | Scope | Size | Device checks first |
-|---|---|---|---|
-| **1. Notes you can edit** | Migration (dedupe, `updated_at`, `category`, `aliases`, `entry_events`); save/rename/delete/append/details; "Add/Edit my note" on every result; trail with jump-back; i18n ×7; tests | M | `jumpToPage` while the popup is open (does the view stay up?); multi-line editing of a long note in the overlay |
-| **2. Find in this book** | Page scan with progress and cancel, before/after split, first mention, in-memory page text | M | Time per `getCurrentDocText` call on a 500-page EPUB and a PDF; text of pages not on screen |
-| **3. Glossary browser** | Sidebar button, list with search, filters and sort; aliases editing; spoiler-shield setting | M | Sidebar button in the DOC reader; `openFile(path, page)` to another book |
-| **4. Take it with you** | Export Markdown/CSV (native writer), Kindle-style flashcards from `vocab.db`, "names you might want to note" | S–M | — |
+The SDK has no text-file write, so the native module gains `writeText` (a temp file, then a rename). Shared storage is checked, never requested, as for the history. Importing a fan-made glossary already works: drop a CSV into `MyStyle/SnDict/`.
+
+### Names you might want to note
+
+In a document's This book view: recurring capitalized names on the pages up to the reader's (never further on, so nothing is spoiled) that are not notes or nicknames yet, with how often each was seen; tapping one opens the new-note form for it. A name is a run of up to four capitalized words. Capitals that start a sentence or quoted speech prove nothing, so a name must be seen at least once mid-sentence and twice in all, and a single word must never be seen in lower case ("Then", "Light"); an ordinary first word is stripped from a run at a sentence start ("Then Lan" → "Lan"). It shares Find in book's page walk and page cache. The last finished scan is kept for the session.
+
+## What was built, and what the device must confirm
+
+| Phase | Built | Device checks |
+|---|---|---|
+| **1. Notes you can edit** | Migration (merge, series glossaries, nicknames, trail); notes source; Add/Edit/Add line/Delete; series question; trail with jump-back; spoiler shield; read-only fallback; 7 locales | `jumpToPage` and `openFile(path, page)` from the popup; typing a long summary in the overlay |
+| **2. Find in this book** | Page walk with progress, Stop, first mention, earlier/this/later, in-memory page text | Time per `getCurrentDocText` on a 500-page EPUB and a PDF; text of pages not on screen |
+| **3. Glossary browser** | Sidebar button; This book / All series; search, types, sorts; series rename/delete/change | The sidebar button in the DOC reader and in NOTE |
+| **4. Take it with you** | Export to Markdown and CSV; Kindle-format copy of the history (ADR-0011); name suggestions | `writeText` into `EXPORT/SnDict/`; the files opening in a text editor and Excel |
 
 ## Considered Options
 
-- **Keep insert-only and show every row of a key.** Turning on the aliases query for user.db would display duplicates, but you still couldn't change or remove anything, and the popup would fill with stale versions. Rejected; the merge plus a trail keeps the history without the clutter.
-- **A separate `notes` table with its own DictSource.** Cleaner separation, but it duplicates lookup, export and CSV plumbing that `entries` already has. Rejected for now.
-- **Per-book glossaries.** Simple filtering, but a series would need its characters re-entered in every book. Rejected in favour of global entries with the book on every trail event.
-- **Only an editable summary (no page-stamped lines).** Simpler, but loses "where did I learn this" and makes a spoiler shield impossible. Kept as the Edit action alongside Add a line.
+- **Keep insert-only and show every row of a key.** You still couldn't change or remove anything, and the popup would fill with stale versions. Rejected; the merge plus a trail keeps the history without the clutter.
+- **A separate notes database with its own source.** Cleaner, but duplicates lookup, export and restore plumbing that `entries` already has. Rejected.
+- **One global glossary.** A character spans a series, but series would bleed into each other ("the Dragon" in two unrelated books). **Per-book glossaries** would force a series' characters to be re-entered in every book. Rejected for series glossaries with a General one.
+- **Only an editable summary (no page-stamped lines).** Loses "where did I learn this" and makes a spoiler shield impossible.
 - **Search via the firmware's own document search.** No SDK API exposes it; scanning page text is the only route.
+- **Suggest names by checking the dictionary.** Real-word names (Will, Hope, Mat) would be lost, and it would cost a query per word; never seeing the word in lower case is a better and free test.
 
 ## Consequences
 
-- Phase 1 alone fixes the reported problem: any looked-up term can carry your own note, you can change, rename and delete it, and every change records where you were.
-- user.db gains three tables/columns; older builds ignore them (additive), but a downgrade would show merged bodies without the trail.
-- Find in book costs one SDK call per page; its speed on device decides between in-memory and on-disk caching.
-- Open questions for the owner: global vs per-book glossary (proposed: global); page-stamped lines plus summary vs summary only (proposed: both); spoiler shield on by default (proposed: yes); keep the old name as an alias after a rename (proposed: yes).
+- Any looked-up term can carry your own note; you can change, rename and delete it; every change records where you were; nicknames lead to the same note; and series stay apart.
+- user.db gains tables and columns; older builds ignore them (additive), but a downgrade would show merged bodies without the trail, and every note as a plain saved word.
+- Find in book and the name scan cost one SDK call per page; their speed on the device decides whether page text should also be cached on disk.
