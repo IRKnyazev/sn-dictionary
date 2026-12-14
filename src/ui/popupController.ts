@@ -49,13 +49,18 @@ export type ResultSnapshot = {
   // it instead of resetting to Definition (F1-AC2). Absent on a normal
   // lookup -> the component defaults to 'definition'.
   activeTab?: 'definition' | 'thesaurus';
+  // ADR-0013 — a note opened from the glossary browser: the popup offers
+  // the way back, and after an edit shows the note again by name in any
+  // series (a lookup would only search the open book's).
+  fromGlossary?: boolean;
 };
 
 export type PopupState =
   | {visible: false}
   | {visible: true; kind: 'recognizing'; ocrLabel?: string}
   | ({visible: true; kind: 'result'} & ResultSnapshot)
-  | {visible: true; kind: 'settings'; resume?: ResultSnapshot};
+  | {visible: true; kind: 'settings'; resume?: ResultSnapshot}
+  | {visible: true; kind: 'glossary'};
 
 type Listener = (state: PopupState) => void;
 
@@ -165,6 +170,16 @@ export const showDefinition = (
   editable?: boolean,
 ): void => {
   emit({visible: true, kind: 'result', ocrLabel, result, editable});
+};
+
+// ADR-0013 — the glossary browser (the sidebar Glossary button).
+export const showGlossary = (): void => {
+  emit({visible: true, kind: 'glossary'});
+};
+
+// A note opened from the glossary browser.
+export const showNoteFromGlossary = (result: LookupResult): void => {
+  emit({visible: true, kind: 'result', result, fromGlossary: true});
 };
 
 export const hideDefinition = (): void => {

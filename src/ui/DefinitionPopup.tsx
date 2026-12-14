@@ -15,12 +15,15 @@ import {
   getPopupActions,
   hideDefinition,
   shouldDismissOnBackdropTap,
+  showGlossary,
+  showNoteFromGlossary,
   showSettings,
   subscribe,
   type PopupState,
 } from './popupController';
 import {getPenToolObserver} from '../native/penToolObserver';
 import SettingsPanel from './SettingsPanel';
+import GlossaryPanel from './notes/GlossaryPanel';
 import {SourceSection} from './SourceSection';
 import {popupStyles as styles, scaled} from './popupStyles';
 import {t} from '../i18n/i18n';
@@ -516,11 +519,23 @@ export default function DefinitionPopup(): React.JSX.Element {
       });
   }, [addHeadword, addBody]);
 
+  // A note opened from the glossary browser (ADR-0013).
+  const fromGlossary = state.visible && state.kind === 'result' && state.fromGlossary === true;
+
   // After a note changes: leave the form, reload the context (the book
-  // may now have a series) and show the fresh result.
+  // may now have a series) and show the fresh result. A note opened from
+  // the glossary is shown again by name in any series (a lookup only
+  // searches the open book's), or the glossary when it is gone.
   const refreshAfterNote = (word: string): void => {
     setNoteMode(null);
     setNotesCtx(null);
+    if (fromGlossary && noteActions !== null) {
+      noteActions
+        .noteResult({word})
+        .then(result => (result !== null ? showNoteFromGlossary(result) : showGlossary()))
+        .catch(() => showGlossary());
+      return;
+    }
     getPopupActions()
       ?.relookup(word)
       .catch(() => {
@@ -534,7 +549,13 @@ export default function DefinitionPopup(): React.JSX.Element {
     }
     noteActions
       .confirmDeleteNote(note.word)
-      .then(yes => (yes ? noteActions.deleteNote(note.id).then(() => refreshAfterNote(queriedFor)) : undefined))
+      .then(yes =>
+        yes
+          ? noteActions
+              .deleteNote(note.id)
+              .then(() => (fromGlossary ? showGlossary() : refreshAfterNote(queriedFor)))
+          : undefined,
+      )
       .catch(() => {
         /* nothing deleted; the card stays */
       });
@@ -601,6 +622,15 @@ export default function DefinitionPopup(): React.JSX.Element {
       <View style={styles.backdrop} onLayout={handleBackdropLayout}>
         {renderDismissLayer(closeSettings)}
         <SettingsPanel resume={state.resume} maximized={maximized} />
+      </View>
+    );
+  }
+
+  if (state.kind === 'glossary') {
+    return (
+      <View style={styles.backdrop} onLayout={handleBackdropLayout}>
+        {renderDismissLayer(handleClose)}
+        <GlossaryPanel maximized={maximized} onClose={handleClose} />
       </View>
     );
   }
@@ -890,6 +920,7 @@ export default function DefinitionPopup(): React.JSX.Element {
                 result: state.result,
                 editable: state.editable,
                 activeTab: tab,
+                fromGlossary: state.fromGlossary,
               })
             }
             style={styles.gearButton}>
@@ -1070,6 +1101,17 @@ export default function DefinitionPopup(): React.JSX.Element {
                 </View>
               ))}
               {hits.length > 0 && !hasNotes && loading.length === 0 ? renderResultActions() : null}
+              {fromGlossary ? (
+                <View style={noteStyles.buttonRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('notes.glossary')}
+                    onPress={showGlossary}
+                    style={noteStyles.button}>
+                    <Text style={noteStyles.buttonLabel}>{`‹ ${t('notes.glossary')}`}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {hits.length === 0 && !isWaitingForFirstHit ? (
                 <>
                   <Text style={styles.notFound}>

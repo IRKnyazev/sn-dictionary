@@ -323,6 +323,101 @@ describe('jumpTo', () => {
   });
 });
 
+describe('glossary browser', () => {
+  it('lists the open book\'s series and General, or every glossary', async () => {
+    const h = await harness();
+    const wot = await createGlossary(h.db, 'Wheel of Time');
+    const dune = await createGlossary(h.db, 'Dune');
+    if (!wot.ok || !dune.ok) {
+      throw new Error('setup');
+    }
+    await assignBook(h.db, BOOK, wot.glossary.id);
+    const actions = createNoteActions(h.deps);
+    await actions.saveNote(draft({target: {kind: 'glossary', id: wot.glossary.id}}));
+    await actions.saveNote(draft({word: 'tea', aliases: '', category: null}));
+    await actions.saveNote(draft({word: 'Paul', aliases: '', target: {kind: 'glossary', id: dune.glossary.id}}));
+    const book = await actions.glossary('book');
+    expect(book.ctx.bookGlossary?.series?.name).toBe('Wheel of Time');
+    expect(book.notes.map(n => n.word).sort()).toEqual(['Rand', 'tea']);
+    // The page the note was written on, in this book.
+    expect(book.notes.find(n => n.word === 'Rand')?.firstPage).toBe(40);
+    const all = await actions.glossary('all');
+    expect(all.notes.map(n => n.word).sort()).toEqual(['Paul', 'Rand', 'tea']);
+  });
+
+  it('opens a note by id, or by name in any series with the open book\'s first', async () => {
+    const h = await harness();
+    const dune = await createGlossary(h.db, 'Dune');
+    if (!dune.ok) {
+      throw new Error('setup');
+    }
+    const actions = createNoteActions(h.deps);
+    const paul = await actions.saveNote(draft({word: 'Paul', aliases: 'Usul', target: {kind: 'glossary', id: dune.glossary.id}}));
+    await actions.saveNote(draft({word: 'Paul', aliases: '', definition: 'a General Paul'}));
+    if (!paul.ok) {
+      throw new Error('setup');
+    }
+    const byId = await actions.noteResult({id: paul.id});
+    expect(byId?.queriedFor).toBe('Paul');
+    expect(byId?.hits[0].entry.notes?.map(n => n.glossary.name)).toEqual(['Dune']);
+    // By nickname, across series: General (visible in this book) first.
+    const byName = await actions.noteResult({word: 'paul'});
+    expect(byName?.queriedFor).toBe('paul');
+    expect(byName?.hits[0].entry.notes?.map(n => n.glossary.id)).toEqual([1, dune.glossary.id]);
+    expect(byName?.hits[0].entry.parts).toHaveLength(2);
+    expect((await actions.noteResult({word: 'Usul'}))?.hits[0].entry.word).toBe('Paul');
+    expect(await actions.noteResult({word: 'nobody'})).toBeNull();
+    expect(await actions.noteResult({id: 999})).toBeNull();
+    h.state.book = null;
+    expect((await actions.noteResult({word: 'Paul'}))?.hits[0].entry.notes).toHaveLength(2);
+  });
+
+  it('renames and deletes a series, refusing General, a taken name and a series with notes', async () => {
+    const h = await harness();
+    const actions = createNoteActions(h.deps);
+    const dune = await createGlossary(h.db, 'Dune');
+    const wot = await createGlossary(h.db, 'WoT');
+    if (!dune.ok || !wot.ok) {
+      throw new Error('setup');
+    }
+    expect(await actions.renameSeries(dune.glossary.id, 'Arrakis')).toEqual({ok: true, id: dune.glossary.id});
+    expect(await actions.renameSeries(dune.glossary.id, 'wot')).toEqual({ok: false, reason: 'exists'});
+    expect(await actions.renameSeries(1, 'Mine')).toEqual({ok: false, reason: 'general'});
+    await actions.saveNote(draft({target: {kind: 'glossary', id: wot.glossary.id}}));
+    expect(await actions.deleteSeries(wot.glossary.id)).toEqual({ok: false, reason: 'not-empty'});
+    expect(await actions.deleteSeries(dune.glossary.id)).toEqual({ok: true, id: dune.glossary.id});
+    expect((await actions.glossary('all')).ctx.glossaries.map(g => g.name)).toEqual(['General', 'WoT']);
+  });
+
+  it('puts the open book in a series, a new one, or none', async () => {
+    const h = await harness();
+    const actions = createNoteActions(h.deps);
+    const made = await actions.setBookSeries({kind: 'new-series', name: 'Wheel of Time'});
+    expect(made.ok).toBe(true);
+    expect((await getBookGlossary(h.db, BOOK)).series?.name).toBe('Wheel of Time');
+    // The same name again reuses it.
+    expect(await actions.setBookSeries({kind: 'new-series', name: 'wheel of time'})).toEqual(made);
+    expect(await actions.setBookSeries({kind: 'glossary', id: 1})).toEqual({ok: true, id: 1});
+    expect(await getBookGlossary(h.db, BOOK)).toEqual({book: BOOK, assigned: true, series: null});
+    expect(await actions.setBookSeries({kind: 'new-series', name: ' '})).toEqual({ok: false, reason: 'empty-name'});
+    expect(await actions.setBookSeries({kind: 'glossary', id: 42})).toEqual({ok: false, reason: 'not-found'});
+    h.state.book = null;
+    expect(await actions.setBookSeries({kind: 'glossary', id: 1})).toEqual({ok: false, reason: 'not-found'});
+  });
+
+  it('is unavailable without user.db', async () => {
+    const h = await harness({ready: false});
+    const actions = createNoteActions(h.deps);
+    expect(await actions.noteResult({id: 1})).toBeNull();
+    expect(await actions.renameSeries(2, 'x')).toEqual({ok: false, reason: 'unavailable'});
+    expect(await actions.deleteSeries(2)).toEqual({ok: false, reason: 'unavailable'});
+    expect(await actions.setBookSeries({kind: 'glossary', id: 1})).toEqual({ok: false, reason: 'unavailable'});
+    const data = await actions.glossary('all');
+    expect(data.ctx.available).toBe(false);
+    expect(data.notes).toEqual([]);
+  });
+});
+
 describe('anchor helpers', () => {
   it('pageHasAnchor matches the whole sentence or either end of it', () => {
     const anchor = 'The Wheel of Time turns, and Ages come and pass, leaving memories that become legend.';

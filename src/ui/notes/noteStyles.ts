@@ -156,6 +156,41 @@ export const noteStyles = StyleSheet.create({
   seriesNameInput: {
     marginTop: 8,
   },
+  glossaryRow: {
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dddddd',
+  },
+  rowTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  rowMeta: {
+    fontSize: 14,
+    fontStyle: 'italic',
+    color: '#555555',
+  },
+  rowSummary: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: '#000000',
+    marginTop: 2,
+  },
+  groupHeader: {
+    marginTop: 14,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#000000',
+  },
+  groupTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  searchInput: {
+    marginTop: 10,
+  },
   unavailable: {
     marginTop: 12,
     fontSize: 15,

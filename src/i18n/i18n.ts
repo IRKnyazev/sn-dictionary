@@ -134,6 +134,9 @@ export type StringId =
   | 'notes.noMentions'
   | 'notes.noText'
   | 'notes.morePages'
+  | 'notes.more'
+  | 'notes.noMatches'
+  | 'notes.allSeries'
   | 'notes.glossary'
   | 'notes.search'
   | 'notes.sortAZ'
@@ -283,6 +286,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': 'Not found in this book.',
     'notes.noText': 'This file has no searchable text.',
     'notes.morePages': '{n} more pages',
+    'notes.more': '{n} more',
+    'notes.noMatches': 'No matching notes.',
+    'notes.allSeries': 'All series',
     'notes.glossary': 'Glossary',
     'notes.search': 'Search',
     'notes.sortAZ': 'A–Z',
@@ -423,6 +429,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': '本书中未找到。',
     'notes.noText': '此文件没有可搜索的文字。',
     'notes.morePages': '还有 {n} 页',
+    'notes.more': '还有 {n} 条',
+    'notes.noMatches': '没有匹配的笔记。',
+    'notes.allSeries': '全部系列',
     'notes.glossary': '词汇表',
     'notes.search': '搜索',
     'notes.sortAZ': 'A–Z',
@@ -563,6 +572,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': '本書中未找到。',
     'notes.noText': '此檔案沒有可搜尋的文字。',
     'notes.morePages': '還有 {n} 頁',
+    'notes.more': '還有 {n} 條',
+    'notes.noMatches': '沒有符合的筆記。',
+    'notes.allSeries': '全部系列',
     'notes.glossary': '詞彙表',
     'notes.search': '搜尋',
     'notes.sortAZ': 'A–Z',
@@ -706,6 +718,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': 'この本には見つかりません。',
     'notes.noText': 'このファイルには検索できるテキストがありません。',
     'notes.morePages': 'ほか {n} ページ',
+    'notes.more': 'ほか {n} 件',
+    'notes.noMatches': '一致するメモはありません。',
+    'notes.allSeries': 'すべてのシリーズ',
     'notes.glossary': '用語集',
     'notes.search': '検索',
     'notes.sortAZ': 'A–Z',
@@ -849,6 +864,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': 'ไม่พบในหนังสือเล่มนี้',
     'notes.noText': 'ไฟล์นี้ไม่มีข้อความที่ค้นหาได้',
     'notes.morePages': 'อีก {n} หน้า',
+    'notes.more': 'อีก {n} รายการ',
+    'notes.noMatches': 'ไม่มีบันทึกที่ตรงกัน',
+    'notes.allSeries': 'ทุกชุด',
     'notes.glossary': 'อภิธานศัพท์',
     'notes.search': 'ค้นหา',
     'notes.sortAZ': 'ก–ฮ',
@@ -995,6 +1013,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': 'Niet gevonden in dit boek.',
     'notes.noText': 'Dit bestand heeft geen doorzoekbare tekst.',
     'notes.morePages': "Nog {n} pagina's",
+    'notes.more': 'Nog {n}',
+    'notes.noMatches': 'Geen overeenkomende notities.',
+    'notes.allSeries': 'Alle series',
     'notes.glossary': 'Woordenlijst',
     'notes.search': 'Zoeken',
     'notes.sortAZ': 'A–Z',
@@ -1141,6 +1162,9 @@ const STRINGS: Record<string, Partial<Record<StringId, string>>> = {
     'notes.noMentions': 'In diesem Buch nicht gefunden.',
     'notes.noText': 'Diese Datei enthält keinen durchsuchbaren Text.',
     'notes.morePages': '{n} weitere Seiten',
+    'notes.more': '{n} weitere',
+    'notes.noMatches': 'Keine passenden Notizen.',
+    'notes.allSeries': 'Alle Reihen',
     'notes.glossary': 'Glossar',
     'notes.search': 'Suchen',
     'notes.sortAZ': 'A–Z',
@@ -1251,6 +1275,12 @@ export const tf = (
 // shape across both, so one helper covers both consumers.
 export const localizedButtonName = (): string => JSON.stringify(BUTTON_NAME);
 export const localizedPluginName = (): string => JSON.stringify(PLUGIN_NAME);
+// The sidebar Glossary button (ADR-0013), from each locale's
+// notes.glossary string.
+export const localizedGlossaryButtonName = (): string =>
+  JSON.stringify(
+    Object.fromEntries(Object.keys(BUTTON_NAME).map(locale => [locale, t('notes.glossary', locale)])),
+  );
 
 export const __testing__ = {
   STRINGS,

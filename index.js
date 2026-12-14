@@ -71,8 +71,13 @@ import {setPopupActions} from './src/ui/popupController';
 import {
   hideDefinition,
   showDefinition,
+  showGlossary,
   showRecognizing,
 } from './src/ui/popupController';
+import {
+  registerGlossaryButton,
+  GLOSSARY_BUTTON_ID,
+} from './src/buttons/registerGlossaryButton';
 
 AppRegistry.registerComponent(appName, () => App);
 
@@ -290,6 +295,15 @@ const buttonsReady = Promise.all([
     logger,
   }).catch(e => {
     logger.error(`[doc-define] DOC button registration failed: ${e.message}`);
+  }),
+  // ADR-0013 — the sidebar Glossary button, enabled once notes are ready.
+  registerGlossaryButton({
+    pluginManager: PluginManager,
+    initiallyEnabled: false,
+    onPress: () => showGlossary(),
+    logger,
+  }).catch(e => {
+    logger.error(`[glossary] sidebar button registration failed: ${e.message}`);
   }),
 ]);
 
@@ -511,6 +525,13 @@ bootstrap(bootstrapPorts, logger)
             logger,
           })
         : undefined;
+
+    if (notes !== undefined) {
+      buttonsReady
+        .then(() => PluginManager.setButtonState(GLOSSARY_BUTTON_ID, true))
+        .then(() => logger.log('[startup] Glossary button enabled'))
+        .catch(e => logger.error(`[glossary] enable failed: ${e.message}`));
+    }
 
     setPopupActions({
       notes,

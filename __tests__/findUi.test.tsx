@@ -96,6 +96,11 @@ const noteActions = (c: NotesContext = ctx()): NoteActions => ({
   deleteNote: jest.fn(),
   setSpoilerShield: jest.fn(),
   jumpTo: jest.fn(),
+  glossary: jest.fn(),
+  noteResult: jest.fn(),
+  renameSeries: jest.fn(),
+  deleteSeries: jest.fn(),
+  setBookSeries: jest.fn(),
 });
 
 const actions = (search: FakeSearch | undefined, notes?: NoteActions): PopupActions => ({
