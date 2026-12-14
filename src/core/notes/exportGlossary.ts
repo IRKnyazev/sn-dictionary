@@ -4,7 +4,7 @@
 // localized words; index.js writes the files.
 
 import {bookTitle} from './readingPlace';
-import {NOTE_CATEGORIES, type Note, type NoteCategory, type NoteEvent} from './types';
+import {NOTE_CATEGORIES, isBuiltInCategory, type Note, type NoteCategory, type NoteEvent} from './types';
 
 // The localized words of the Markdown file. The CSV keeps English column
 // names and the stable type keys, so that a spreadsheet or a script can
@@ -227,8 +227,16 @@ const csvRow = (fields: readonly string[]): string => fields.map(csvField).join(
 
 // One row per note (A–Z), with a byte-order mark so that Excel reads it
 // as UTF-8, and CRLF line ends. The lines column holds the page-stamped
-// lines, one per line inside the cell.
-export const glossaryCsv = (notes: readonly Note[], title: string): string => {
+// lines, one per line inside the cell. The type column holds a built-in
+// type's stable English key ("character"), and for a type the reader
+// added (key "t3") the name they gave it, from `typeNames`.
+export const glossaryCsv = (
+  notes: readonly Note[],
+  title: string,
+  typeNames: Readonly<Record<NoteCategory, string>> = {},
+): string => {
+  const typeCell = (key: NoteCategory | null): string =>
+    key === null ? '' : isBuiltInCategory(key) ? key : typeNames[key] ?? key;
   const withBook = linesFromManyBooks(notes);
   const page = (n: number) => `p. ${n}`;
   const rows = [csvRow(CSV_COLUMNS)];
@@ -243,7 +251,7 @@ export const glossaryCsv = (notes: readonly Note[], title: string): string => {
         title,
         note.word,
         note.aliases.join(', '),
-        note.category ?? '',
+        typeCell(note.category),
         note.definition.trim(),
         lines.join('\n'),
         note.createdAt,

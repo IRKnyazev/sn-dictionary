@@ -248,6 +248,16 @@ describe('CSV', () => {
     expect(csv).toContain('"Eye of the World, p. 3: Axe\nGreat Hunt: Wolves"');
   });
 
+  it('writes a built-in type as its key and an added type by its name', () => {
+    const ship = note({id: 3, word: 'Rocinante', category: 't1'});
+    const odd = note({id: 4, word: 'Ceres', category: 't9'});
+    const csv = glossaryCsv([RAND, ship, odd], 'Expanse', {character: 'Crew', t1: 'Ship'});
+    expect(csv).toContain('Expanse,Rocinante,,Ship,');
+    expect(csv).toContain('Expanse,Ceres,,t9,');
+    expect(csv).toContain(`"Dragon Reborn, Car'a'carn",character,`);
+    expect(csv).not.toContain('Crew');
+  });
+
   it('is a header alone for an empty glossary', () => {
     expect(glossaryCsv([], 'General')).toBe(String.fromCharCode(0xfeff) + CSV_COLUMNS.join(',') + '\r\n');
   });

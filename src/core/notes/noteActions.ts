@@ -343,7 +343,7 @@ export const createNoteActions = (deps: NoteActionDeps): NoteActions => {
       const fileTitle = id === GENERAL_GLOSSARY_ID ? GENERAL_FILE_TITLE : labels.title;
       const files: [string, string][] = [
         [exportFileName(fileTitle, 'md'), glossaryMarkdown(notes, labels)],
-        [exportFileName(fileTitle, 'csv'), glossaryCsv(notes, labels.title)],
+        [exportFileName(fileTitle, 'csv'), glossaryCsv(notes, labels.title, labels.categories)],
       ];
       for (const [name, text] of files) {
         const path = await write(name, text);

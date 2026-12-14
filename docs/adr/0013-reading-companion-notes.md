@@ -99,7 +99,7 @@ A sidebar button (NOTE and DOC) opens the plugin view as the glossary: **This bo
 **Export glossary**, on each glossary in the browser, writes two files to `EXPORT/SnDict/`, next to the lookup history, where they can be copied over USB:
 
 - `Glossary - <name>.md`: notes grouped by type, A–Z, with nicknames, summary and page-stamped lines (naming the book when lines come from more than one), in the user's language.
-- `Glossary - <name>.csv`: one row per note with stable English columns (`glossary, name, nicknames, type, summary, lines, created, updated`), a byte-order mark for Excel, RFC 4180 quoting, and cells that a spreadsheet would run as a formula made plain text.
+- `Glossary - <name>.csv`: one row per note with stable English columns (`glossary, name, nicknames, type, summary, lines, created, updated`), a byte-order mark for Excel, RFC 4180 quoting, and cells that a spreadsheet would run as a formula made plain text. The type cell holds a built-in type's English key (`character`); a type the reader added has no such key, so its cell holds the reader's name for it (addendum, note types).
 
 Characters a file name can't hold become `_`, and the name is cut to 200 bytes; General's files are always `Glossary - General`, its stored name, since its label in the user's language could be a series' name. The SDK has no text-file write, so the native module gains `writeText` (a temp file renamed over the last export, which is lost only if that rename fails). Shared storage is checked, never requested, as for the history; without it the export says to allow file access. If only the Markdown is saved, the message says so. Importing a fan-made glossary already works: drop a CSV into `MyStyle/SnDict/`.
 
@@ -130,3 +130,23 @@ In a document's This book view: recurring capitalized names on the pages up to t
 - Any looked-up term can carry your own note; you can change, rename and delete it; every change records where you were; nicknames lead to the same note; and series stay apart.
 - user.db gains tables and columns; older builds ignore them (additive), but a downgrade would show merged bodies without the trail, and every note as a plain saved word.
 - Find in book and the name scan cost one SDK call per page; their speed on the device decides whether page text should also be cached on disk.
+
+## Addendum (2026-12-14): note types the reader chooses
+
+The fixed list of six types (Character, Place, Magic, Group, Item, Term) suited epic fantasy and little else. A science-fiction reader wants Ship and Planet, and a mystery reader wants Suspect and Clue.
+
+- **A type is a key.** It is any short lower-case key (`/^[a-z][a-z0-9]{0,31}$/`), stored in `entries.category` as before.
+  - Built-in keys: character, place, group, item, event, theme, term and magic (hidden by default). They show under their translated names.
+  - A type the reader adds gets the key `t1`, `t2`, … and the name they gave it. Rows written by older builds keep working.
+- **The reader's list** is the app setting `noteTypes`, JSON `[{key, label?, hidden?}]`. Its order is the order in the note form, the glossary filter and the export headings.
+  - Settings → Notes → Note types renames, reorders, hides, shows and adds types, and saves each change at once.
+  - An empty name gives a built-in type its translated name back. **Default types** restores the built-in list and hides, rather than deletes, the reader's own types.
+- **Hiding never strips a note.**
+  - A hidden type stays on its notes.
+  - The note form keeps a note's own type when editing it.
+  - The glossary offers every type its notes use as a filter.
+  - A key no longer in the list shows as the key itself.
+- **Exports.**
+  - The Markdown groups notes in the reader's order under the reader's names, then any types not in the list, by name.
+  - The CSV keeps a built-in type's English key in the type cell and writes the reader's name for an added type.
+- **Considered:** free-text types typed on each note. Rejected: one typo makes a second type, and renaming would mean editing every note.

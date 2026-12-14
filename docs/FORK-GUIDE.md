@@ -196,7 +196,7 @@ git checkout feat/reading-companion && git merge master
 **Make a release.** Releases are built from `master`.
 
 1. Open [Actions → Release](https://github.com/IRKnyazev/sn-dictionary/actions/workflows/release.yml) and choose **Run workflow**.
-2. Leave the version blank to bump the patch number, or type one (for example `1.1.0`).
+2. Type a version above the one in `package.json` (1.4.0 when the fork started), for example `1.5.0`. A blank version bumps the patch number of the latest `v*` tag; with no tag yet it would start at `0.1.0`.
 3. The workflow then:
    1. runs the tests;
    2. builds `SnDict.snplg`;
